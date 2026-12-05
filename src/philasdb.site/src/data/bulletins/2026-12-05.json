@@ -1,0 +1,93 @@
+{
+  "version": 2,
+  "date": "2026-12-05",
+  "sabbathSchool": {
+    "topic": "Power to Live Rejoicing",
+    "study": "1 Peter 1:1-12",
+    "background": "1 Peter 1:1-12",
+    "devotional": "Psalm 37:27-40"
+  },
+  "announcements": [
+    {
+      "description": "Annual Children's Banquet",
+      "startDate": "2026-12-19",
+      "time": "4pm-8pm",
+      "additionalInfo": "Tickets: 25$"
+    }
+  ],
+  "notes": [
+    "*Break after sabbath school is 10 minutes*",
+    "*We are having a special collection for Jamaican Hurricane Relief*",
+    "*If you are a guest, please sign the guest book in the front*",
+    "*Please note that you can view the praise and worship and the remaining services on our website at philasdb.org/livestream*",
+    "*We are looking for a pianist for our worship services and would help anyone interested in learning*"
+  ],
+  "worshipService": [
+    {
+      "type": "thoughtOfTheDay",
+      "reference": "Psalm 25:18-19"
+    },
+    {
+      "type": "text",
+      "label": "God seems to hear even children cry"
+    },
+    {
+      "type": "song",
+      "label": "Opening Song",
+      "song": 361
+    },
+    {
+      "type": "text",
+      "label": "Welcome of New Visitors"
+    },
+    {
+      "type": "text",
+      "label": "Opening Prayer",
+      "content": "*Prayer Requests*",
+      "italic": true,
+      "small": true
+    },
+    {
+      "type": "scripture",
+      "label": "Responsive Reading",
+      "reference": "Psalm 25"
+    },
+    {
+      "type": "tithesAndOffering",
+      "song": 410
+    },
+    {
+      "type": "scripture",
+      "label": "Scripture Reading",
+      "reference": "Ezekiel 37:1-14"
+    },
+    {
+      "type": "text",
+      "label": "Special Music"
+    },
+    {
+      "type": "message",
+      "message": {
+        "title": "Adoption",
+        "speaker": "Pastor Kenroy Cruickshank"
+      }
+    },
+    {
+      "type": "song",
+      "label": "Closing Song",
+      "song": 432
+    },
+    {
+      "type": "text",
+      "label": "Closing Prayer"
+    },
+    {
+      "type": "text",
+      "label": "Announcements"
+    },
+    {
+      "type": "text",
+      "label": "Benediction"
+    }
+  ]
+}
