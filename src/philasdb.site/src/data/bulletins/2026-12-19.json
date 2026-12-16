@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "date": "2026-12-12",
+  "sabbathSchool": {
+    "topic": "Christ Is Living with Us",
+    "study": "Matthew 1:18-25",
+    "background": "Matthew 1:1-25;1 Peter 1:18-21",
+    "devotional": "Zephaniah 3:14-18"
+  },
+  "announcements": [
+    {
+      "description": "Annual Children's Banquet",
+      "startDate": "2026-12-19",
+      "time": "4pm-8pm",
+      "additionalInfo": "Tickets: 25$"
+    },
+    {
+      "description": "Barbara Simpson Memorial Service",
+      "startDate": "2026-12-20",
+      "time": "4pm"
+    }
+  ],
+  "notes": [
+    "*Break after sabbath school is 10 minutes*",
+    "*We are having a special collection for Jamaican Hurricane Relief*",
+    "*If you are a guest, please sign the guest book in the front*",
+    "*Please note that you can view the praise and worship and the remaining services on our website at philasdb.org/livestream*",
+    "*We are looking for a pianist for our worship services and would help anyone interested in learning*"
+  ],
+  "worshipService": [
+    {
+      "type": "thoughtOfTheDay",
+      "reference": "Romans 8:15"
+    },
+    {
+      "type": "song",
+      "label": "Opening Song",
+      "song": 130
+    },
+    {
+      "type": "text",
+      "label": "Welcome of New Visitors"
+    },
+    {
+      "type": "text",
+      "label": "Opening Prayer",
+      "content": "*Prayer Requests*",
+      "italic": true,
+      "small": true
+    },
+    {
+      "type": "scripture",
+      "label": "Responsive Reading",
+      "reference": "Deuteronomy 23:3-6;Ruth 4:9-15"
+    },
+    {
+      "type": "tithesAndOffering",
+      "song": 75
+    },
+    {
+      "type": "scripture",
+      "label": "Scripture Reading",
+      "reference": "Romans 8:14-29"
+    },
+    {
+      "type": "text",
+      "label": "Special Music"
+    },
+    {
+      "type": "message",
+      "message": {
+        "title": "Adoption: We Who Believe in Jesus Get Adopted Too!",
+        "speaker": "Brother Kevin Brey"
+      }
+    },
+    {
+      "type": "song",
+      "label": "Closing Song",
+      "song": 189
+    },
+    {
+      "type": "text",
+      "label": "Closing Prayer"
+    },
+    {
+      "type": "text",
+      "label": "Announcements"
+    },
+    {
+      "type": "text",
+      "label": "Benediction"
+    }
+  ]
+}
