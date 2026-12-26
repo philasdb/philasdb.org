@@ -9,15 +9,14 @@
   },
   "announcements": [
     {
-      "description": "Annual Children's Banquet",
-      "startDate": "2026-12-19",
-      "time": "4pm-8pm",
-      "additionalInfo": "Tickets: 25$"
+      "description": "Business Meeting",
+      "startDate": "2026-12-27",
+      "time": "6pm"
     },
     {
-      "description": "Barbara Simpson Memorial Service",
-      "startDate": "2026-12-20",
-      "time": "4pm"
+      "description": "Business Meeting",
+      "startDate": "2027-01-17",
+      "time": "6pm"
     }
   ],
   "notes": [
