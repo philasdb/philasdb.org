@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "date": "2026-12-26",
+  "sabbathSchool": {
+    "topic": "He Was Born For This",
+    "study": "Luke 9:18-27",
+    "background": "Luke 9:18-27",
+    "devotional": "Isaiah 9:1-8"
+  },
+  "announcements": [
+    {
+      "description": "Annual Children's Banquet",
+      "startDate": "2026-12-19",
+      "time": "4pm-8pm",
+      "additionalInfo": "Tickets: 25$"
+    },
+    {
+      "description": "Barbara Simpson Memorial Service",
+      "startDate": "2026-12-20",
+      "time": "4pm"
+    }
+  ],
+  "notes": [
+    "*Break after sabbath school is 10 minutes*",
+    "*We are having a special collection for Jamaican Hurricane Relief*",
+    "*If you are a guest, please sign the guest book in the front*",
+    "*Please note that you can view the praise and worship and the remaining services on our website at philasdb.org/livestream*",
+    "*We are looking for a pianist for our worship services and would help anyone interested in learning*"
+  ],
+  "worshipService": [
+    {
+      "type": "thoughtOfTheDay",
+      "reference": "John 1:1-5"
+    },
+    {
+      "type": "song",
+      "label": "Opening Song",
+      "song": 256
+    },
+    {
+      "type": "text",
+      "label": "Welcome of New Visitors"
+    },
+    {
+      "type": "text",
+      "label": "Opening Prayer",
+      "content": "*Prayer Requests*",
+      "italic": true,
+      "small": true
+    },
+    {
+      "type": "scripture",
+      "label": "Responsive Reading",
+      "reference": "John 1:1-14"
+    },
+    {
+      "type": "tithesAndOffering",
+      "song": 217
+    },
+    {
+      "type": "scripture",
+      "label": "Scripture Reading",
+      "reference": "Luke 9:18-27"
+    },
+    {
+      "type": "text",
+      "label": "Special Music"
+    },
+    {
+      "type": "message",
+      "message": {
+        "title": "He Was Born For This - Theme: Who Is Jesus Christ",
+        "speaker": "Evangelist Precious Watt"
+      }
+    },
+    {
+      "type": "song",
+      "label": "Closing Song",
+      "song": 190
+    },
+    {
+      "type": "text",
+      "label": "Closing Prayer"
+    },
+    {
+      "type": "text",
+      "label": "Announcements"
+    },
+    {
+      "type": "text",
+      "label": "Benediction"
+    }
+  ]
+}
