@@ -4,9 +4,6 @@ open Oxpecker.ViewEngine
 open PhilaSDB.Web.Domain
 open PhilaSDB.Web.Views.Components
 
-let private datastarCdn =
-    "https://cdn.jsdelivr.net/gh/starfederation/datastar@main/bundles/datastar.js"
-
 let mainLayout
     (pageTitle: string)
     (canonical: string)
@@ -27,18 +24,6 @@ let mainLayout
 
     html(lang = "en").attr("data-theme", "light") {
         head () {
-            script (async = true, src = "https://www.googletagmanager.com/gtag/js?id=G-MZMXKFJVK9")
-
-            script () {
-                raw
-                    """
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', 'G-MZMXKFJVK9');
-"""
-            }
-
             meta (charset = "UTF-8")
             meta (name = "viewport", content = "width=device-width, initial-scale=1")
             meta (name = "color-scheme", content = "light dark")
@@ -55,15 +40,24 @@ gtag('config', 'G-MZMXKFJVK9');
             )
             link (rel = "canonical", href = canonicalUrl)
             link (rel = "icon", type' = "image/x-icon", href = "/favicon.ico")
-            link (
-                rel = "stylesheet",
-                href = "https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.min.css",
-                integrity = "sha384-L1dWfspMTHU/ApYnFiMz2QID/PlP1xCW9visvBdbEkOLkSSWsP6ZJWhPw6apiXxU",
-                crossorigin = "anonymous"
-            )
-            link (rel = "stylesheet", href = "/css/global.css")
+            link (rel = "stylesheet", href = "/css/pico.min.css?v=2.1.1")
+            link (rel = "stylesheet", href = "/css/global.css?v=2")
             style () { raw "html, body { margin: 0; width: 100%; height: 100%; }" }
-            script (type' = "module", src = datastarCdn)
+
+            if isLivestreamPage then
+                script (type' = "module", src = "/js/datastar.js?v=1.0.5")
+
+            script (async = true, src = "https://www.googletagmanager.com/gtag/js?id=G-MZMXKFJVK9")
+
+            script () {
+                raw
+                    """
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-MZMXKFJVK9');
+"""
+            }
 
             for el in extraHead do
                 el

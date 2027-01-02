@@ -51,6 +51,7 @@ type private Publication =
     { App: string
       Stream: string
       StreamId: int
+      Output: PreparedOutput
       Hls: HlsWriter }
 
     member p.Path = $"/{p.App}/{p.Stream}"
@@ -138,7 +139,7 @@ type RtmpSession
                     logger.LogError(ex, "Session {Session}: failed to finish HLS output", id)
 
                 registry.Release id
-                outputs.ScheduleCleanup publication.Hls.Directory
+                outputs.ScheduleCleanup publication.Output
                 logger.LogInformation("Session {Session}: stopped publishing {Path} ({Reason})", id, publication.Path, reason)
         | _ -> ()
 
@@ -176,33 +177,43 @@ type RtmpSession
     /// Prepares the stream output and tells the client publishing has started.
     let startPublishing (app: string) (stream: string) (streamId: int) =
         let path = $"/{app}/{stream}"
+        let mutable preparedOpt: PreparedOutput option = None
 
         let created =
-            lock outputGate (fun () ->
-                // A newer connection may already have taken the stream over.
-                if evicted then
-                    None
-                else
-                    let hls =
-                        HlsWriter(
-                            outputs.Prepare(app, stream),
-                            options.Hls,
-                            fun () ->
-                                registry.MarkLive id
-                                logger.LogInformation("Session {Session}: {Path} is live", id, path)
-                        )
+            try
+                lock outputGate (fun () ->
+                    // A newer connection may already have taken the stream over.
+                    if evicted then
+                        None
+                    else
+                        let prepared = outputs.Prepare(app, stream)
+                        preparedOpt <- Some prepared
 
-                    output <- Some hls
-                    Some hls)
+                        let hls =
+                            HlsWriter(
+                                prepared.Directory,
+                                options.Hls,
+                                fun () ->
+                                    registry.MarkLive id
+                                    logger.LogInformation("Session {Session}: {Path} is live", id, path)
+                            )
+
+                        output <- Some hls
+                        Some(prepared, hls))
+            with _ ->
+                registry.Release id
+                preparedOpt |> Option.iter outputs.ScheduleCleanup
+                reraise ()
 
         match created with
         | None -> closeRequested <- true
-        | Some hls ->
+        | Some(prepared, hls) ->
             state <-
                 Publishing
                     { App = app
                       Stream = stream
                       StreamId = streamId
+                      Output = prepared
                       Hls = hls }
 
             send Messages.ChunkStreamId.ProtocolControl (Messages.streamBegin streamId)

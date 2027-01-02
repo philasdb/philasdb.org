@@ -2,17 +2,22 @@ module PSDB.LiveStream.Tests.StreamsTests
 
 open System
 open System.Collections.Concurrent
+open System.IO
 open System.Net
 open System.Net.Http
+open System.Net.Sockets
 open System.Threading
 open System.Threading.Channels
 open System.Threading.Tasks
 open Microsoft.Extensions.Logging.Abstractions
 open Xunit
 open Config
+open PSDB.LiveStream.Amf0
 open PSDB.LiveStream.Program
-open PSDB.LiveStream.Streams
+open PSDB.LiveStream.Rtmp
+open PSDB.LiveStream.Rtmp.Chunks
 open PSDB.LiveStream.Rtmp.Session
+open PSDB.LiveStream.Streams
 
 [<Theory>]
 [<InlineData("stream", true)>]
@@ -224,4 +229,100 @@ let ``webhook dispatcher delivers single and coalesced queued events without thr
         Assert.Contains("\"isLive\":true", snd items[1])
         Assert.Contains("\"hlsUrl\":\"https://psdb-livestream.fly.dev/hls/live/sunday/output.m3u8\"", snd items[1])
         Assert.Contains("\"sequence\":3", snd items[1])
+    }
+
+[<Fact>]
+let ``delayed HLS cleanup ignores stale generation after successor prepares output`` () =
+    task {
+        let root = Path.Combine(Path.GetTempPath(), $"psdb-hls-test-{Guid.NewGuid():N}")
+
+        try
+            let outputs = HlsOutputs(root, TimeSpan.FromMilliseconds 40.0, NullLogger.Instance)
+
+            let first = outputs.Prepare("live", "demo")
+            File.WriteAllText(Path.Combine(first.Directory, "old.ts"), "old")
+
+            // Successor prepares the same stream before the departing publisher schedules cleanup.
+            let second = outputs.Prepare("live", "demo")
+            Assert.NotEqual(first.Generation, second.Generation)
+            let activeFile = Path.Combine(second.Directory, "active.ts")
+            File.WriteAllText(activeFile, "active")
+
+            outputs.ScheduleCleanup first
+            do! Task.Delay(TimeSpan.FromMilliseconds 120.0)
+
+            Assert.True(Directory.Exists second.Directory)
+            Assert.True(File.Exists activeFile)
+
+            // Current generation cleanup still removes the directory once no successor exists.
+            outputs.ScheduleCleanup second
+            do! Task.Delay(TimeSpan.FromMilliseconds 150.0)
+
+            Assert.False(Directory.Exists second.Directory)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+    }
+
+[<Fact>]
+let ``session releases registry claim when HLS output initialization fails`` () =
+    task {
+        let blockingFile = Path.Combine(Path.GetTempPath(), $"psdb-hls-block-{Guid.NewGuid():N}")
+        File.WriteAllText(blockingFile, "not a directory")
+
+        try
+            let registry = StreamRegistry()
+            let outputs = HlsOutputs(blockingFile, TimeSpan.FromSeconds 1.0, NullLogger.Instance)
+            let options = defaultSessionOptions "secret"
+
+            let listener = new TcpListener(IPAddress.Loopback, 0)
+            listener.Start()
+
+            try
+                let port = (listener.LocalEndpoint :?> IPEndPoint).Port
+                let acceptTask = listener.AcceptSocketAsync()
+
+                use client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+                do! client.ConnectAsync(IPAddress.Loopback, port)
+                let! serverSocket = acceptTask
+
+                let session = RtmpSession(1L, serverSocket, options, registry, outputs, NullLogger.Instance)
+                let runTask = session.RunAsync(CancellationToken.None)
+
+                use stream = new NetworkStream(client, false)
+
+                // Simple RTMP handshake: C0 + C1 -> S0 + S1 + S2 -> C2
+                let c0c1 = Array.zeroCreate<byte> (1 + Handshake.PacketSize)
+                c0c1[0] <- 3uy
+                do! stream.WriteAsync(c0c1.AsMemory())
+
+                let s0s1s2 = Array.zeroCreate<byte> (1 + 2 * Handshake.PacketSize)
+                do! stream.ReadExactlyAsync(s0s1s2.AsMemory())
+                do! stream.WriteAsync(s0s1s2.AsMemory(1, Handshake.PacketSize))
+
+                let writer = ChunkWriter(stream)
+
+                let sendCommand streamId values =
+                    writer.Write(
+                        Messages.ChunkStreamId.Command,
+                        { Timestamp = 0u
+                          TypeId = MessageType.CommandAmf0
+                          StreamId = streamId
+                          Payload = encode values }
+                    )
+
+                sendCommand 0 [ String "connect"; Number 1.0; Object [ "app", String "live" ] ]
+                sendCommand 0 [ String "createStream"; Number 2.0; Null ]
+                sendCommand 1 [ String "publish"; Number 3.0; Null; String "demo?password=secret"; String "live" ]
+                do! writer.FlushAsync(CancellationToken.None)
+
+                do! runTask.WaitAsync(TimeSpan.FromSeconds 5.0)
+
+                Assert.Equal(None, registry.CurrentPath)
+                Assert.Equal(Claimed, registry.Claim(2L, "/live/other", ignore))
+            finally
+                listener.Stop()
+        finally
+            if File.Exists blockingFile then
+                File.Delete blockingFile
     }

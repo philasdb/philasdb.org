@@ -132,42 +132,99 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
                           Sequence = sequence }
             | _ -> ())
 
+type PreparedOutput =
+    { Directory: string
+      Generation: int64 }
+
 /// Owns the HLS output root: prepares a clean folder when a stream starts and deletes it a while after it ends.
 type HlsOutputs(root: string, cleanupDelay: TimeSpan, logger: ILogger) =
-    let pendingCleanups = ConcurrentDictionary<string, CancellationTokenSource>()
+    let gate = obj ()
+    let mutable nextGeneration = 0L
+    let activeGenerations = Dictionary<string, int64>(StringComparer.Ordinal)
+    let pendingCleanups = Dictionary<string, int64 * CancellationTokenSource>(StringComparer.Ordinal)
 
-    let cancelCleanup (directory: string) =
-        match pendingCleanups.TryRemove directory with
-        | true, cts -> cts.Cancel()
-        | _ -> ()
+    let cancelCleanupLocked (directory: string) =
+        match pendingCleanups.TryGetValue directory with
+        | true, (_, cts) ->
+            pendingCleanups.Remove directory |> ignore
+            cts.Cancel()
+        | false, _ -> ()
 
     member _.Root = root
 
-    /// Returns an empty directory for app/stream (both already validated by isValidName).
-    member _.Prepare(app: string, stream: string) =
-        let directory = Path.Combine(root, app, stream)
-        cancelCleanup directory
+    /// Returns an empty directory for app/stream (both already validated by isValidName) paired with a generation token.
+    member _.Prepare(app: string, stream: string) : PreparedOutput =
+        lock gate (fun () ->
+            let directory = Path.Combine(root, app, stream)
+            cancelCleanupLocked directory
 
-        if Directory.Exists directory then
-            Directory.Delete(directory, true)
+            if Directory.Exists directory then
+                Directory.Delete(directory, true)
 
-        Directory.CreateDirectory directory |> ignore
-        directory
+            Directory.CreateDirectory directory |> ignore
+            nextGeneration <- nextGeneration + 1L
+            let generation = nextGeneration
+            activeGenerations[directory] <- generation
 
-    member _.ScheduleCleanup(directory: string) =
-        let cts = new CancellationTokenSource()
-        cancelCleanup directory
-        pendingCleanups[directory] <- cts
+            { Directory = directory
+              Generation = generation })
 
-        task {
-            try
-                do! Task.Delay(cleanupDelay, cts.Token)
+    member _.ScheduleCleanup(output: PreparedOutput) =
+        let scheduled =
+            lock gate (fun () ->
+                match activeGenerations.TryGetValue output.Directory with
+                | true, currentGeneration when currentGeneration = output.Generation ->
+                    cancelCleanupLocked output.Directory
+                    let cts = new CancellationTokenSource()
+                    pendingCleanups[output.Directory] <- (output.Generation, cts)
+                    Some cts
+                | _ -> None)
 
-                if pendingCleanups.TryRemove(KeyValuePair(directory, cts)) && Directory.Exists directory then
-                    Directory.Delete(directory, true)
-                    logger.LogInformation("Removed HLS output {Directory}", directory)
-            with
-            | :? OperationCanceledException -> ()
-            | ex -> logger.LogWarning(ex, "Failed to remove HLS output {Directory}", directory)
-        }
-        |> ignore
+        match scheduled with
+        | None -> ()
+        | Some cts ->
+            task {
+                try
+                    try
+                        do! Task.Delay(cleanupDelay, cts.Token)
+
+                        let deleted =
+                            lock gate (fun () ->
+                                let stillActive =
+                                    match activeGenerations.TryGetValue output.Directory with
+                                    | true, g -> g = output.Generation
+                                    | false, _ -> false
+
+                                let stillPending =
+                                    match pendingCleanups.TryGetValue output.Directory with
+                                    | true, (g, c) when g = output.Generation && obj.ReferenceEquals(c, cts) ->
+                                        pendingCleanups.Remove output.Directory |> ignore
+                                        true
+                                    | _ -> false
+
+                                if stillActive && stillPending then
+                                    activeGenerations.Remove output.Directory |> ignore
+
+                                    if Directory.Exists output.Directory then
+                                        Directory.Delete(output.Directory, true)
+                                        true
+                                    else
+                                        false
+                                else
+                                    false)
+
+                        if deleted then
+                            logger.LogInformation("Removed HLS output {Directory}", output.Directory)
+                    with
+                    | :? OperationCanceledException -> ()
+                    | ex -> logger.LogWarning(ex, "Failed to remove HLS output {Directory}", output.Directory)
+                finally
+                    lock gate (fun () ->
+                        match pendingCleanups.TryGetValue output.Directory with
+                        | true, (_, c) when obj.ReferenceEquals(c, cts) ->
+                            pendingCleanups.Remove output.Directory |> ignore
+                        | _ -> ())
+
+                    cts.Dispose()
+            }
+            |> ignore

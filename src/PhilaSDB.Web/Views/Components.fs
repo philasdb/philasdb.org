@@ -61,17 +61,19 @@ let livestreamOverlay (status: LivestreamStatus) =
     }
 
 let headerView (status: LivestreamStatus) (isLivestreamPage: bool) =
-    let sseEndpoint =
-        if isLivestreamPage then
-            "@get('/livestream/events?view=player')"
-        else
-            "@get('/livestream/events')"
+    let headerTag =
+        let h =
+            header (
+                style =
+                    "position: fixed; top: 0; width: 100%; background-color: white; z-index: 1000; padding: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);"
+            )
 
-    header(
-        style =
-            "position: fixed; top: 0; width: 100%; background-color: white; z-index: 1000; padding: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);"
-    )
-        .attr("data-init", sseEndpoint) {
+        if isLivestreamPage then
+            h.attr("data-init", "@get('/livestream/events?view=player')")
+        else
+            h
+
+    headerTag {
         nav (class' = "navbar-full") {
             ul () {
                 li () {
@@ -132,7 +134,7 @@ let headerView (status: LivestreamStatus) (isLivestreamPage: bool) =
             ul () {
                 li () {
                     details (class' = "dropdown") {
-                        summary () {
+                        summary().attr("aria-label", "Toggle navigation menu") {
                             div (class' = "hamburger-icon") {
                                 span ()
                                 span ()
