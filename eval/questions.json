@@ -1,0 +1,536 @@
+{
+  "description": "Bible search questions in modern wording, each with the KJV verses (OSIS ids) that count as finding it. Used by PhilaSDB.Bible.ModelEval to compare embedding models; see eval/README.md.",
+  "questions": [
+    {
+      "query": "the lord is my shepherd",
+      "expected": [
+        "Ps.23.1"
+      ]
+    },
+    {
+      "query": "love is patient and kind",
+      "expected": [
+        "1Cor.13.4"
+      ]
+    },
+    {
+      "query": "faith without works is dead",
+      "expected": [
+        "Jas.2.17",
+        "Jas.2.20",
+        "Jas.2.26"
+      ]
+    },
+    {
+      "query": "God loved the world so much that he gave his only son",
+      "expected": [
+        "John.3.16"
+      ]
+    },
+    {
+      "query": "in the beginning God created the heavens and the earth",
+      "expected": [
+        "Gen.1.1"
+      ]
+    },
+    {
+      "query": "I can do all things through Christ who gives me strength",
+      "expected": [
+        "Phil.4.13"
+      ]
+    },
+    {
+      "query": "don't worry about tomorrow",
+      "expected": [
+        "Matt.6.34"
+      ]
+    },
+    {
+      "query": "be still and know that I am God",
+      "expected": [
+        "Ps.46.10"
+      ]
+    },
+    {
+      "query": "trust in the Lord with all your heart and don't rely on your own understanding",
+      "expected": [
+        "Prov.3.5",
+        "Prov.3.6"
+      ]
+    },
+    {
+      "query": "all things work together for good for those who love God",
+      "expected": [
+        "Rom.8.28"
+      ]
+    },
+    {
+      "query": "the wages of sin is death",
+      "expected": [
+        "Rom.6.23"
+      ]
+    },
+    {
+      "query": "everyone has sinned and falls short of God's glory",
+      "expected": [
+        "Rom.3.23"
+      ]
+    },
+    {
+      "query": "saved by grace through faith, not by works",
+      "expected": [
+        "Eph.2.8",
+        "Eph.2.9"
+      ]
+    },
+    {
+      "query": "the fruit of the Spirit is love, joy, peace, patience",
+      "expected": [
+        "Gal.5.22",
+        "Gal.5.23"
+      ]
+    },
+    {
+      "query": "I am the way, the truth, and the life",
+      "expected": [
+        "John.14.6"
+      ]
+    },
+    {
+      "query": "Jesus cried",
+      "expected": [
+        "John.11.35"
+      ]
+    },
+    {
+      "query": "love your enemies and pray for those who persecute you",
+      "expected": [
+        "Matt.5.44",
+        "Luke.6.27",
+        "Luke.6.28"
+      ]
+    },
+    {
+      "query": "treat others the way you want to be treated",
+      "expected": [
+        "Matt.7.12",
+        "Luke.6.31"
+      ]
+    },
+    {
+      "query": "ask and it will be given to you, seek and you will find",
+      "expected": [
+        "Matt.7.7",
+        "Luke.11.9"
+      ]
+    },
+    {
+      "query": "come to me all you who are tired and burdened and I will give you rest",
+      "expected": [
+        "Matt.11.28"
+      ]
+    },
+    {
+      "query": "there is a time for everything",
+      "expected": [
+        "Eccl.3.1"
+      ]
+    },
+    {
+      "query": "pride comes before a fall",
+      "expected": [
+        "Prov.16.18"
+      ]
+    },
+    {
+      "query": "raise a child the right way and when he is old he won't leave it",
+      "expected": [
+        "Prov.22.6"
+      ]
+    },
+    {
+      "query": "a gentle answer calms anger",
+      "expected": [
+        "Prov.15.1"
+      ]
+    },
+    {
+      "query": "those who hope in the Lord will soar on wings like eagles",
+      "expected": [
+        "Isa.40.31"
+      ]
+    },
+    {
+      "query": "don't be afraid, I am with you and will strengthen you",
+      "expected": [
+        "Isa.41.10",
+        "Josh.1.9",
+        "Deut.31.6"
+      ]
+    },
+    {
+      "query": "I know the plans I have for you, to give you a future and a hope",
+      "expected": [
+        "Jer.29.11"
+      ]
+    },
+    {
+      "query": "faith is being sure of what we hope for",
+      "expected": [
+        "Heb.11.1"
+      ]
+    },
+    {
+      "query": "without faith it is impossible to please God",
+      "expected": [
+        "Heb.11.6"
+      ]
+    },
+    {
+      "query": "the love of money is the root of all kinds of evil",
+      "expected": [
+        "1Tim.6.10"
+      ]
+    },
+    {
+      "query": "all scripture is inspired by God and useful for teaching",
+      "expected": [
+        "2Tim.3.16"
+      ]
+    },
+    {
+      "query": "if we confess our sins he is faithful to forgive us",
+      "expected": [
+        "1John.1.9"
+      ]
+    },
+    {
+      "query": "God is love",
+      "expected": [
+        "1John.4.8",
+        "1John.4.16"
+      ]
+    },
+    {
+      "query": "perfect love drives out fear",
+      "expected": [
+        "1John.4.18"
+      ]
+    },
+    {
+      "query": "give all your worries to him because he cares about you",
+      "expected": [
+        "1Pet.5.7"
+      ]
+    },
+    {
+      "query": "the joy of the Lord is your strength",
+      "expected": [
+        "Neh.8.10"
+      ]
+    },
+    {
+      "query": "create in me a clean heart, O God",
+      "expected": [
+        "Ps.51.10"
+      ]
+    },
+    {
+      "query": "your word is a lamp for my feet and a light on my path",
+      "expected": [
+        "Ps.119.105"
+      ]
+    },
+    {
+      "query": "a new commandment: love one another as I have loved you",
+      "expected": [
+        "John.13.34",
+        "John.15.12"
+      ]
+    },
+    {
+      "query": "no one has greater love than to give his life for his friends",
+      "expected": [
+        "John.15.13"
+      ]
+    },
+    {
+      "query": "go and make disciples of all nations, baptizing them",
+      "expected": [
+        "Matt.28.19"
+      ]
+    },
+    {
+      "query": "they were filled with the Holy Spirit and spoke in other languages",
+      "expected": [
+        "Acts.2.4"
+      ]
+    },
+    {
+      "query": "he was pierced for our transgressions, by his wounds we are healed",
+      "expected": [
+        "Isa.53.5"
+      ]
+    },
+    {
+      "query": "the people walking in darkness have seen a great light",
+      "expected": [
+        "Isa.9.2",
+        "Matt.4.16"
+      ]
+    },
+    {
+      "query": "a virgin will give birth to a son and call him Immanuel",
+      "expected": [
+        "Isa.7.14",
+        "Matt.1.23"
+      ]
+    },
+    {
+      "query": "blessed are the peacemakers",
+      "expected": [
+        "Matt.5.9"
+      ]
+    },
+    {
+      "query": "blessed are the poor in spirit",
+      "expected": [
+        "Matt.5.3"
+      ]
+    },
+    {
+      "query": "you are the salt of the earth",
+      "expected": [
+        "Matt.5.13"
+      ]
+    },
+    {
+      "query": "our Father in heaven, may your name be holy",
+      "expected": [
+        "Matt.6.9",
+        "Luke.11.2"
+      ]
+    },
+    {
+      "query": "seek first God's kingdom and his righteousness",
+      "expected": [
+        "Matt.6.33"
+      ]
+    },
+    {
+      "query": "I will never leave you or abandon you",
+      "expected": [
+        "Heb.13.5",
+        "Deut.31.6",
+        "Deut.31.8",
+        "Josh.1.5"
+      ]
+    },
+    {
+      "query": "the Word became flesh and lived among us",
+      "expected": [
+        "John.1.14"
+      ]
+    },
+    {
+      "query": "Jesus fed five thousand people with five loaves and two fish",
+      "expected": [
+        "Matt.14.17",
+        "Matt.14.19",
+        "Matt.14.21",
+        "Mark.6.38",
+        "Mark.6.41",
+        "Mark.6.44",
+        "Luke.9.13",
+        "Luke.9.14",
+        "Luke.9.16",
+        "John.6.9",
+        "John.6.10",
+        "John.6.11"
+      ]
+    },
+    {
+      "query": "Noah built an ark out of gopher wood",
+      "expected": [
+        "Gen.6.14",
+        "Gen.6.22"
+      ]
+    },
+    {
+      "query": "David killed Goliath with a sling and a stone",
+      "expected": [
+        "1Sam.17.49",
+        "1Sam.17.50"
+      ]
+    },
+    {
+      "query": "Daniel thrown into the den of lions",
+      "expected": [
+        "Dan.6.16",
+        "Dan.6.22",
+        "Dan.6.24"
+      ]
+    },
+    {
+      "query": "Jonah was swallowed by a huge fish",
+      "expected": [
+        "Jonah.1.17"
+      ]
+    },
+    {
+      "query": "you shall have no other gods before me",
+      "expected": [
+        "Exod.20.3",
+        "Deut.5.7"
+      ]
+    },
+    {
+      "query": "honor your father and your mother",
+      "expected": [
+        "Exod.20.12",
+        "Deut.5.16",
+        "Eph.6.2",
+        "Matt.15.4",
+        "Matt.19.19",
+        "Mark.7.10",
+        "Mark.10.19",
+        "Luke.18.20"
+      ]
+    },
+    {
+      "query": "I am the resurrection and the life",
+      "expected": [
+        "John.11.25"
+      ]
+    },
+    {
+      "query": "he is not here, he has risen",
+      "expected": [
+        "Matt.28.6",
+        "Mark.16.6",
+        "Luke.24.6"
+      ]
+    },
+    {
+      "query": "a new heaven and a new earth",
+      "expected": [
+        "Rev.21.1",
+        "Isa.65.17",
+        "2Pet.3.13"
+      ]
+    },
+    {
+      "query": "God will wipe every tear from their eyes",
+      "expected": [
+        "Rev.21.4",
+        "Rev.7.17",
+        "Isa.25.8"
+      ]
+    },
+    {
+      "query": "the Lord bless you and keep you",
+      "expected": [
+        "Num.6.24"
+      ]
+    },
+    {
+      "query": "as iron sharpens iron, one person sharpens another",
+      "expected": [
+        "Prov.27.17"
+      ]
+    },
+    {
+      "query": "God loves a cheerful giver",
+      "expected": [
+        "2Cor.9.7"
+      ]
+    },
+    {
+      "query": "my grace is enough for you, my power is made perfect in weakness",
+      "expected": [
+        "2Cor.12.9"
+      ]
+    },
+    {
+      "query": "anyone in Christ is a new creation, the old has gone",
+      "expected": [
+        "2Cor.5.17"
+      ]
+    },
+    {
+      "query": "don't conform to this world but be transformed by renewing your mind",
+      "expected": [
+        "Rom.12.2"
+      ]
+    },
+    {
+      "query": "offer your bodies as a living sacrifice",
+      "expected": [
+        "Rom.12.1"
+      ]
+    },
+    {
+      "query": "nothing can separate us from God's love",
+      "expected": [
+        "Rom.8.38",
+        "Rom.8.39",
+        "Rom.8.35"
+      ]
+    },
+    {
+      "query": "rejoice in the Lord always",
+      "expected": [
+        "Phil.4.4"
+      ]
+    },
+    {
+      "query": "don't be anxious about anything but pray about everything with thanksgiving",
+      "expected": [
+        "Phil.4.6"
+      ]
+    },
+    {
+      "query": "the peace of God that surpasses all understanding",
+      "expected": [
+        "Phil.4.7"
+      ]
+    },
+    {
+      "query": "whatever you do, work at it with all your heart as for the Lord",
+      "expected": [
+        "Col.3.23"
+      ]
+    },
+    {
+      "query": "pray continually",
+      "expected": [
+        "1Thess.5.17"
+      ]
+    },
+    {
+      "query": "be quick to listen, slow to speak and slow to get angry",
+      "expected": [
+        "Jas.1.19"
+      ]
+    },
+    {
+      "query": "humble yourselves before the Lord and he will lift you up",
+      "expected": [
+        "Jas.4.10",
+        "1Pet.5.6"
+      ]
+    },
+    {
+      "query": "the tongue is a fire",
+      "expected": [
+        "Jas.3.6"
+      ]
+    },
+    {
+      "query": "the heavens declare the glory of God",
+      "expected": [
+        "Ps.19.1"
+      ]
+    }
+  ]
+}

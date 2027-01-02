@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Amf0Tests.fs" />
+    <Compile Include="HandshakeTests.fs" />
+    <Compile Include="ChunkTests.fs" />
+    <Compile Include="FlvTests.fs" />
+    <Compile Include="MpegTsTests.fs" />
+    <Compile Include="SegmenterTests.fs" />
+    <Compile Include="StreamsTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/PSDB.LiveStream/PSDB.LiveStream.fsproj" />
+  </ItemGroup>
+</Project>

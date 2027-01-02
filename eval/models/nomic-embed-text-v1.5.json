@@ -1,0 +1,25 @@
+{
+  "name": "nomic-embed-text-v1.5",
+  "description": "nomic-ai/nomic-embed-text-v1.5 (candidate; files unpinned until it's chosen)",
+  "tokenizer": "bert",
+  "dimensions": 768,
+  "maxTokens": 512,
+  "pooling": "mean",
+  "normalize": true,
+  "queryPrefix": "search_query: ",
+  "documentPrefix": "search_document: ",
+  "referenceTokenizer": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/tokenizer.json",
+  "files": [
+    {
+      "name": "model.onnx",
+      "url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/onnx/model.onnx"
+    },
+    {
+      "name": "vocab.txt",
+      "url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5/resolve/main/vocab.txt"
+    }
+  ],
+  "alsoEvaluateAt": [
+    256
+  ]
+}

@@ -1,0 +1,713 @@
+/* Remote display — OBS overlay and controller pages (loaded after app.css on controller pages) */
+
+/* ─── Display (OBS browser source) ────────────────────────────────── */
+
+/* Transparent so OBS composites the overlay over video. color-scheme must match the
+   embedding iframe's, otherwise browsers paint an opaque backdrop in the preview. */
+html:has(> body.remote-display) {
+  color-scheme: normal;
+  background: transparent;
+}
+
+body.remote-display {
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.display-stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 5vh 5vw;
+}
+
+[data-position="top"] .display-stage { justify-content: flex-start; }
+[data-position="center"] .display-stage { justify-content: center; }
+[data-align="left"] .display-stage { align-items: flex-start; }
+
+/* Sized in vw so the overlay scales with the browser source (and the preview iframe) */
+.overlay {
+  margin: 0;
+  max-width: 88vw;
+  padding: 1.4vw 2.2vw;
+  border-radius: 0.6vw;
+  font-size: 3vw;
+  animation: overlay-in 0.45s ease-out both;
+}
+
+[data-size="small"] .overlay { font-size: 2.2vw; }
+[data-size="large"] .overlay { font-size: 3.8vw; }
+[data-size="x-large"] .overlay { font-size: 4.8vw; }
+
+.overlay-text {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.overlay-ref {
+  margin-top: 0.45em;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.6em;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  opacity: 0.85;
+}
+
+.overlay-version {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+[data-align="center"] .overlay-text,
+[data-align="center"] .overlay-ref { text-align: center; }
+
+[data-show-ref="false"] .overlay-ref { display: none; }
+
+[data-overlay="dark"] .overlay {
+  background: rgba(10, 12, 18, 0.8);
+  color: #fff;
+}
+
+[data-overlay="light"] .overlay {
+  background: rgba(255, 255, 255, 0.92);
+  color: #16181d;
+}
+
+[data-overlay="custom"] .overlay {
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+}
+
+[data-overlay="clear"] .overlay {
+  color: #fff;
+  text-shadow: 0 0 0.15em rgba(0, 0, 0, 0.95), 0 0.05em 0.3em rgba(0, 0, 0, 0.85);
+}
+
+/* <fit-text> (fit-text.js) only takes part in layout when the verse fills the screen */
+fit-text { display: contents; }
+
+/* ─── Fill the screen (projectors and TVs) ────────────────────────── */
+
+/* Position doesn't apply: the verse is centred in all the space there is */
+[data-size="fill"] .display-stage {
+  justify-content: center;
+  padding: 5vh 5vw;
+}
+
+/* The box fit-text.js sizes the verse to */
+[data-size="fill"] fit-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-size="fill"][data-align="left"] fit-text { justify-content: flex-start; }
+
+/* 6vh until fit-text.js sizes it */
+[data-size="fill"] .overlay {
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  font-size: 6vh;
+  background: none;
+  /* Fade only: sliding in would push a verse that exactly fits past the edge */
+  animation-name: overlay-fade;
+}
+
+[data-size="fill"] .overlay-text { line-height: 1.3; }
+
+[data-size="fill"] .overlay-ref {
+  margin-top: 0.6em;
+  font-size: 0.55em;
+}
+
+/* A solid screen behind the text: a browser on a projector would otherwise show a blank white page.
+   Text only stays transparent for full-screen text over video in OBS. */
+html[data-size="fill"][data-overlay="dark"] { background: #000; }
+html[data-size="fill"][data-overlay="light"] { background: #fff; }
+html[data-size="fill"][data-overlay="custom"] { background: var(--overlay-bg); }
+
+@keyframes overlay-in {
+  from { opacity: 0; transform: translateY(0.4em); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes overlay-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay { animation: none; }
+}
+
+.display-missing p {
+  margin: 0;
+  padding: 1vw 2vw;
+  background: rgba(153, 27, 27, 0.9);
+  color: #fff;
+  font: 2vw system-ui, sans-serif;
+}
+
+/* ─── Shared page pieces ──────────────────────────────────────────── */
+
+.remote-page h1 {
+  font-size: 1.5rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.remote-card {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.remote-card h2 { margin-top: 0.25rem; }
+
+.remote-steps { padding-left: 1.25rem; }
+
+.hint {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.form-error {
+  margin: 0.5rem 0 0;
+  color: #b91c1c;
+}
+
+:root[data-theme="dark"] .form-error { color: #fca5a5; }
+
+.remote-page button { touch-action: manipulation; }
+
+.button-link,
+.primary-button,
+.danger-button,
+.secondary-button,
+.link-button,
+.copy-button {
+  display: inline-block;
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.button-link,
+.primary-button {
+  background: var(--button-bg);
+  color: #fff;
+  border: none;
+}
+
+.button-link:hover,
+.primary-button:hover {
+  background: var(--button-hover);
+  color: #fff;
+  text-decoration: none;
+}
+
+.secondary-button,
+.copy-button,
+.search-bar .secondary-button {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.secondary-button:hover,
+.copy-button:hover,
+.search-bar .secondary-button:hover {
+  background: var(--active-bg);
+  border-color: var(--link);
+}
+
+.link-button {
+  padding: 0.15rem 0.35rem;
+  background: none;
+  border: none;
+  color: var(--link);
+}
+
+.link-button:hover { text-decoration: underline; }
+
+.danger-button {
+  background: #b91c1c;
+  color: #fff;
+  border: none;
+}
+
+.remote-danger summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.inline-form { margin-top: 0.75rem; }
+
+/* ─── Overlay style options and preview ───────────────────────────── */
+
+.display-options {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem 0.75rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.display-options legend {
+  color: var(--text-muted);
+  padding: 0 0.25rem;
+}
+
+.custom-box-options {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: inherit;
+  align-items: center;
+}
+
+.alpha-control { display: flex; align-items: center; gap: 0.5rem; }
+.alpha-control input { flex: 1; }
+
+.display-options select {
+  font: inherit;
+  max-width: 100%;
+  padding: 0.3rem 0.5rem;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.checkbox-label { grid-column: 1 / -1; }
+
+/* A stand-in for video so the transparent overlay is visible */
+.preview-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 0.75rem 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle at 25% 30%, rgba(255, 214, 153, 0.45), transparent 45%),
+    linear-gradient(135deg, #43556b, #1d2532 60%, #4a3b2e);
+}
+
+.preview-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  color-scheme: normal;
+}
+
+.copy-field label {
+  display: block;
+  font-weight: 600;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.copy-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.copy-row input {
+  flex: 1 1 0%;
+  min-width: 0;
+  font: 0.85rem var(--font-mono);
+  padding: 0.45rem 0.6rem;
+  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.copy-button { flex: 0 0 auto; }
+
+/* ─── Pairing and join ────────────────────────────────────────────── */
+
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+
+.pairing-qr svg {
+  display: block;
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius);
+}
+
+.pairing-details p { margin: 0.15rem 0; }
+
+.pair-code {
+  font: 700 2rem var(--font-mono);
+  letter-spacing: 0.12em;
+}
+
+.join-form label {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+.join-form,
+.join-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.join-form label { flex-basis: 100%; }
+
+.join-form input {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font: 1.4rem var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.4rem 0.6rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.join-form button {
+  font: inherit;
+  padding: 0.5rem 1.25rem;
+  background: var(--button-bg);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+/* ─── Host page view toggle ───────────────────────────────────────── */
+
+.host-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.host-title-row h1 { margin: 0; }
+
+.setup-toggle { flex: none; }
+
+
+/* ─── Controller ──────────────────────────────────────────────────── */
+
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.status-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #d97706;
+}
+
+.connection-status.is-online .status-dot { background: #16a34a; }
+
+.remote-live {
+  padding: 0.75rem;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.remote-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.remote-section-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.badge-live { background: #dc2626; color: #fff; }
+.badge-hidden { background: #d97706; color: #fff; }
+
+.live-verse { margin-top: 0.4rem; }
+.live-verse p { margin: 0.2rem 0 0; }
+.live-verse.is-hidden { opacity: 0.55; }
+
+.remote-empty { color: var(--text-muted); }
+
+.transport {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.transport-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.85rem 0.5rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.transport-button:hover { border-color: var(--link); }
+
+.next-button {
+  background: var(--button-bg);
+  color: #fff;
+  border-color: transparent;
+}
+
+.next-button:hover { background: var(--button-hover); }
+
+.visibility-button.is-hidden {
+  background: #d97706;
+  color: #fff;
+  border-color: transparent;
+}
+
+.verse-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 9.5rem;
+  margin-top: 0.75rem;
+  overflow-y: auto;
+}
+
+.verse-chip {
+  min-width: 2.5rem;
+  padding: 0.35rem 0.45rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.verse-chip.is-current {
+  background: var(--button-bg);
+  color: #fff;
+  border-color: transparent;
+}
+
+.remote-revoked { border-color: #d97706; }
+
+.remote-lookup { margin: 1rem 0 0.5rem; }
+
+.remote-lookup > label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+
+/* Show joins the input like the main search button; Queue closes off the bar */
+.remote-lookup .search-bar button {
+  flex: none;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.remote-lookup .search-bar button[type="submit"] {
+  color: #fff;
+  background: var(--button-bg);
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+
+.remote-lookup .search-bar button[type="submit"]:hover { background: var(--button-hover); }
+
+.remote-lookup .search-bar .secondary-button {
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.remote-results:empty { display: none; }
+
+/* Scrolls on its own so a long search never pushes the queue off screen */
+.remote-results {
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-bottom: 1rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.results-heading {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.result-card { padding: 0.6rem 0 0.25rem; }
+.result-card small { color: var(--text-muted); }
+
+.result-snippet {
+  margin: 0.25rem 0;
+  color: var(--text-muted);
+}
+
+.result-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.result-row:last-child { border-bottom: none; }
+
+.result-text {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.result-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.35rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.result-actions button {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.result-show {
+  background: var(--button-bg);
+  color: #fff;
+  border: 1px solid transparent;
+}
+
+.result-queue {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.remote-queue { margin-top: 1rem; }
+
+.queue-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.queue-item {
+  display: flex;
+  align-items: stretch;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.queue-item.is-live {
+  border-color: #dc2626;
+  box-shadow: inset 4px 0 0 #dc2626;
+}
+
+.queue-show {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.queue-show small { color: var(--text-muted); }
+
+.queue-actions { display: flex; }
+
+.queue-actions button {
+  min-width: 2.75rem;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.queue-actions button:hover,
+.queue-show:hover { background: var(--active-bg); }
+
+@media (max-width: 480px) {
+  .result-row { flex-direction: column; gap: 0.25rem; }
+  .copy-row { flex-wrap: wrap; }
+}

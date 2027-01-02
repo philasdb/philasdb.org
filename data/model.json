@@ -1,0 +1,24 @@
+{
+  "name": "snowflake-arctic-embed-s",
+  "description": "Snowflake/snowflake-arctic-embed-s as ONNX (33M parameters, 384 dimensions), used to embed every verse at build time and search queries at run time. Chosen in the model evaluation (eval/README.md): it ranks an expected verse first for 89% of the test questions (all-MiniLM-L6-v2: 84%) at about the same size and cost. The data builder downloads these files and checks their sha256; changing anything here rebuilds bible.db.",
+  "tokenizer": "bert",
+  "dimensions": 384,
+  "maxTokens": 512,
+  "pooling": "cls",
+  "normalize": true,
+  "queryPrefix": "Represent this sentence for searching relevant passages: ",
+  "documentPrefix": "",
+  "referenceTokenizer": "https://huggingface.co/Snowflake/snowflake-arctic-embed-s/resolve/main/tokenizer.json",
+  "files": [
+    {
+      "name": "model.onnx",
+      "url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-s/resolve/main/onnx/model.onnx",
+      "sha256": "579c1f1778a0993eb0d2a1403340ffb491c769247fb46acc4f5cf8ac5b89c1e1"
+    },
+    {
+      "name": "vocab.txt",
+      "url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-s/resolve/main/vocab.txt",
+      "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds bible.db ahead of time: parses the translations, fetches the pinned embedding model and embeds
+       every verse. Published with Native AOT like the app (`dotnet publish -r <rid>`); `dotnet run` works too. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Generated below: hashes of the files that decide what the builder writes -->
+    <Compile Include="$(BaseIntermediateOutputPath)Sources.g.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PhilaSDB.Bible.Data\PhilaSDB.Bible.Data.fsproj" />
+  </ItemGroup>
+
+  <!-- The builder's own source and the shared data library are inputs to bible.db just like the XML and the
+       model, so their hashes go into the data key: changing how the data is built makes a rebuild necessary.
+       (CI keys its cache on the same files with hashFiles.) -->
+  <Target Name="GenerateSourceHashes" BeforeTargets="BeforeBuild;CoreCompile">
+    <ItemGroup>
+      <_BuilderSource Include="$(MSBuildThisFileDirectory)*.fs;$(MSBuildThisFileDirectory)*.fsproj" />
+      <_BuilderSource Include="$(MSBuildThisFileDirectory)..\PhilaSDB.Bible.Data\*.fs;$(MSBuildThisFileDirectory)..\PhilaSDB.Bible.Data\*.fsproj" />
+    </ItemGroup>
+    <GetFileHash Files="@(_BuilderSource)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_BuilderSourceHashed" />
+    </GetFileHash>
+    <PropertyGroup>
+      <!-- %3B is an escaped ; so the array stays on one line of the generated file -->
+      <_BuilderSourceArray>@(_BuilderSourceHashed->'&quot;%(Filename)%(Extension)=%(FileHash)&quot;', '%3B ')</_BuilderSourceArray>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(BaseIntermediateOutputPath)Sources.g.fs"
+      Lines="module internal PhilaSDB.Bible.DataBuilder.Sources;/// name=sha256 of each source file (unordered%3B sorted before hashing);let hashes = [| $(_BuilderSourceArray) |]"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+  </Target>
+
+</Project>
