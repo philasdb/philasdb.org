@@ -1,0 +1,22 @@
+{
+  "name": "bge-small-en-v1.5",
+  "description": "BAAI/bge-small-en-v1.5 (candidate; files unpinned until it's chosen)",
+  "tokenizer": "bert",
+  "dimensions": 384,
+  "maxTokens": 512,
+  "pooling": "cls",
+  "normalize": true,
+  "queryPrefix": "Represent this sentence for searching relevant passages: ",
+  "documentPrefix": "",
+  "referenceTokenizer": "https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main/tokenizer.json",
+  "files": [
+    {
+      "name": "model.onnx",
+      "url": "https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main/onnx/model.onnx"
+    },
+    {
+      "name": "vocab.txt",
+      "url": "https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/main/vocab.txt"
+    }
+  ]
+}

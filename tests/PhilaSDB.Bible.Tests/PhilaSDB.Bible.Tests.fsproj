@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="TestData.fs" />
+    <Compile Include="BibleDataTests.fs" />
+    <Compile Include="RemoteStateTests.fs" />
+    <Compile Include="DisplayOptionsTests.fs" />
+    <Compile Include="TokensTests.fs" />
+    <Compile Include="RemoteStoreTests.fs" />
+    <Compile Include="RemoteHubTests.fs" />
+    <Compile Include="ResolveItemsTests.fs" />
+    <Compile Include="JsonTests.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\data\translations.json;..\..\data\*.xml" Link="data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PhilaSDB.Bible\PhilaSDB.Bible.fsproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="src/PhilaSDB.ServiceDefaults/PhilaSDB.ServiceDefaults.csproj" />
+  <Project Path="src/PhilaSDB.Web/PhilaSDB.Web.fsproj" />
+  <Project Path="src/PSDB.LiveStream/PSDB.LiveStream.fsproj" />
+  <Project Path="src/PhilaSDB.Bible.Data/PhilaSDB.Bible.Data.fsproj" />
+  <Project Path="src/PhilaSDB.Bible.DataBuilder/PhilaSDB.Bible.DataBuilder.fsproj" />
+  <Project Path="src/PhilaSDB.Bible/PhilaSDB.Bible.fsproj" />
+  <Project Path="src/PhilaSDB.Bible.ModelEval/PhilaSDB.Bible.ModelEval.fsproj" />
+  <Project Path="tests/PSDB.LiveStream.Tests/PSDB.LiveStream.Tests.fsproj" />
+  <Project Path="tests/PhilaSDB.Bible.Tests/PhilaSDB.Bible.Tests.fsproj" />
+  <Project Path="tests/PhilaSDB.Bible.EndToEnd/PhilaSDB.Bible.EndToEnd.fsproj" />
+</Solution>

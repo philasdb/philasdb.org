@@ -1,0 +1,155 @@
+name: Deploy Bible
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'global.json'
+      - 'Directory.Build.props'
+      - 'src/PhilaSDB.ServiceDefaults/**'
+      - 'src/PhilaSDB.Bible/**'
+      - 'src/PhilaSDB.Bible.Data/**'
+      - 'src/PhilaSDB.Bible.DataBuilder/**'
+      - 'tests/PhilaSDB.Bible.Tests/**'
+      - 'tests/PhilaSDB.Bible.EndToEnd/**'
+      - 'data/**'
+      - 'scripts/**'
+      - '.github/workflows/deploy-bible.yml'
+
+jobs:
+  test:
+    name: Test PhilaSDB.Bible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - run: |
+          dotnet build tests/PhilaSDB.Bible.Tests/PhilaSDB.Bible.Tests.fsproj
+          dotnet build tests/PhilaSDB.Bible.EndToEnd/PhilaSDB.Bible.EndToEnd.fsproj
+
+      - name: Browser for the end-to-end tests
+        run: |
+          playwright="pwsh tests/PhilaSDB.Bible.EndToEnd/bin/Debug/net11.0/playwright.ps1"
+          $playwright install chromium
+          timeout 180 $playwright install-deps chromium && exit 0
+          echo "::warning::Couldn't install Chromium's system packages; running the tests with what the runner has"
+
+      - run: dotnet test --project tests/PhilaSDB.Bible.Tests/PhilaSDB.Bible.Tests.fsproj --no-build
+      - run: dotnet test --project tests/PhilaSDB.Bible.EndToEnd/PhilaSDB.Bible.EndToEnd.fsproj --no-build
+
+  data:
+    name: Bible data
+    runs-on: ubuntu-latest
+    outputs:
+      cache-key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: key
+        run: echo "key=bible-data-${{ hashFiles('data/**', 'src/PhilaSDB.Bible.Data/**', 'src/PhilaSDB.Bible.DataBuilder/**', 'global.json') }}" >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .data/bible.db
+            .data/model
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Native toolchain
+        run: |
+          if ! command -v clang >/dev/null; then
+            versioned=$(ls /usr/bin/clang-[0-9]* 2>/dev/null | sort -V | tail -1)
+            if [ -n "$versioned" ]; then sudo ln -sf "$versioned" /usr/local/bin/clang; fi
+          fi
+          if ! command -v clang >/dev/null || ! dpkg -s zlib1g-dev >/dev/null 2>&1; then
+            for attempt in 1 2 3; do
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev && break
+              [ "$attempt" = 3 ] && exit 1
+              sleep 20
+            done
+          fi
+          clang --version | head -1
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/build-data.sh
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .data/bible.db
+            .data/model
+          key: ${{ steps.key.outputs.key }}
+
+  image:
+    name: Docker image
+    needs: data
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: registry.fly.io/philasdb-bible:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            .data/bible.db
+            .data/model
+          key: ${{ needs.data.outputs.cache-key }}
+          fail-on-cache-miss: true
+
+      - name: Build
+        shell: bash
+        run: docker build --progress=plain -f src/PhilaSDB.Bible/Dockerfile --build-context data=.data -t "$IMAGE" . 2>&1 | tee build.log
+
+      - name: Check for trim/AOT warnings
+        shell: bash
+        run: |
+          if grep -E 'warning IL[0-9]+' build.log | grep -vE "Assembly '(FSharp\.Core|Microsoft\.IO\.RecyclableMemoryStream)' produced"; then
+            echo "::error::New trim/AOT warnings (see above)"
+            exit 1
+          fi
+
+      - name: Smoke test
+        run: scripts/smoke-test.sh --image "$IMAGE"
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Push to Fly's registry
+        run: |
+          flyctl auth docker
+          docker push "$IMAGE"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_BIBLE }}
+
+  deploy:
+    name: Deploy philasdb-bible
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-bible-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - run: flyctl deploy --config src/PhilaSDB.Bible/fly.toml --image "registry.fly.io/philasdb-bible:${{ github.sha }}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_BIBLE }}

@@ -1,0 +1,227 @@
+module PSDB.LiveStream.Tests.StreamsTests
+
+open System
+open System.Collections.Concurrent
+open System.Net
+open System.Net.Http
+open System.Threading
+open System.Threading.Channels
+open System.Threading.Tasks
+open Microsoft.Extensions.Logging.Abstractions
+open Xunit
+open Config
+open PSDB.LiveStream.Program
+open PSDB.LiveStream.Streams
+open PSDB.LiveStream.Rtmp.Session
+
+[<Theory>]
+[<InlineData("stream", true)>]
+[<InlineData("Main_Service-2", true)>]
+[<InlineData("", false)>]
+[<InlineData("..", false)>]
+[<InlineData("../etc", false)>]
+[<InlineData("a/b", false)>]
+[<InlineData("a\\b", false)>]
+[<InlineData("strëam", false)>]
+[<InlineData("with space", false)>]
+let ``only safe stream names are accepted`` (name: string, valid: bool) = Assert.Equal(valid, isValidName name)
+
+[<Fact>]
+let ``rejects overly long names`` () =
+    Assert.True(isValidName (System.String('a', 64)))
+    Assert.False(isValidName (System.String('a', 65)))
+
+[<Fact>]
+let ``parses the stream key and its arguments`` () =
+    let name, args = parsePublishName "stream?password=p%40ss%20word&empty=&flag&x=1"
+    Assert.Equal("stream", name)
+    Assert.Equal(Some "p@ss word", Map.tryFind "password" args)
+    Assert.Equal(Some "1", Map.tryFind "x" args)
+    Assert.False(args.ContainsKey "empty")
+    Assert.False(args.ContainsKey "flag")
+
+    let bare, none = parsePublishName "stream"
+    Assert.Equal("stream", bare)
+    Assert.True none.IsEmpty
+
+[<Fact>]
+let ``allows a single publisher and tracks live state`` () =
+    let registry = StreamRegistry()
+    Assert.Equal(Claimed, registry.Claim(1L, "/live/a", ignore))
+    Assert.Equal(Busy "/live/a", registry.Claim(2L, "/live/b", ignore))
+    Assert.False registry.IsLive
+
+    registry.MarkLive 2L // not the publisher
+    Assert.False registry.IsLive
+    registry.MarkLive 1L
+    Assert.True registry.IsLive
+
+    registry.Release 2L // not the publisher
+    Assert.True registry.IsLive
+    registry.Release 1L
+    Assert.False registry.IsLive
+    Assert.Equal(Claimed, registry.Claim(2L, "/live/b", ignore))
+
+[<Fact>]
+let ``republishing the same stream takes over from the previous session`` () =
+    let registry = StreamRegistry()
+    let mutable evicted = []
+    Assert.Equal(Claimed, registry.Claim(1L, "/live/a", fun () -> evicted <- 1L :: evicted))
+    registry.MarkLive 1L
+
+    Assert.Equal(TookOver, registry.Claim(2L, "/live/a", fun () -> evicted <- 2L :: evicted))
+    Assert.Equal<int64 list>([ 1L ], evicted) // the old session was evicted, the new one wasn't
+    Assert.Equal(Some "/live/a", registry.CurrentPath)
+    Assert.True registry.IsLive // viewers stay on the stream during a reconnect
+
+    // The evicted session finishing up doesn't release the new session's claim.
+    registry.Release 1L
+    Assert.Equal(Some "/live/a", registry.CurrentPath)
+    registry.Release 2L
+    Assert.Equal(None, registry.CurrentPath)
+
+[<Fact>]
+let ``password comparison`` () =
+    Assert.True(passwordMatches "secret" "secret")
+    Assert.False(passwordMatches "secret" "Secret")
+    Assert.False(passwordMatches "secret" "")
+    Assert.False(passwordMatches "secret" "secret ")
+
+[<Fact>]
+let ``notifies only on live state transitions with atomic monotonic sequence`` () =
+    let mutable events: StreamSnapshot list = []
+    let registry = StreamRegistry(fun snap -> events <- events @ [ snap ])
+
+    let initial = registry.GetSnapshot()
+    Assert.False initial.IsLive
+    Assert.Equal(None, initial.StreamPath)
+    Assert.Equal(0L, initial.Sequence)
+
+    Assert.Equal(Claimed, registry.Claim(1L, "/live/demo", ignore))
+    // Releasing before ever going live should not emit a stop event.
+    registry.Release 1L
+    Assert.Empty events
+    Assert.Equal(0L, registry.GetSnapshot().Sequence)
+
+    Assert.Equal(Claimed, registry.Claim(2L, "/live/demo", ignore))
+    registry.MarkLive 2L
+    registry.MarkLive 2L // duplicate MarkLive should not re-notify
+
+    let liveSnap = registry.GetSnapshot()
+    Assert.True liveSnap.IsLive
+    Assert.Equal(Some "/live/demo", liveSnap.StreamPath)
+    Assert.Equal(1L, liveSnap.Sequence)
+    Assert.Equal(initial.InstanceId, liveSnap.InstanceId)
+
+    registry.Release 99L // non-publisher release should not notify
+    registry.Release 2L
+
+    let offSnap = registry.GetSnapshot()
+    Assert.False offSnap.IsLive
+    Assert.Equal(None, offSnap.StreamPath)
+    Assert.Equal(2L, offSnap.Sequence)
+
+    Assert.Equal(2, events.Length)
+    Assert.Equal((true, Some "/live/demo", 1L), (events[0].IsLive, events[0].StreamPath, events[0].Sequence))
+    Assert.Equal((false, None, 2L), (events[1].IsLive, events[1].StreamPath, events[1].Sequence))
+
+type private RecordingHandler(onSend: HttpRequestMessage -> string -> Task<HttpResponseMessage>) =
+    inherit HttpMessageHandler()
+
+    override _.SendAsync(request: HttpRequestMessage, ct: CancellationToken) =
+        task {
+            let! body =
+                match request.Content with
+                | null -> Task.FromResult ""
+                | content -> content.ReadAsStringAsync(ct)
+
+            return! onSend request body
+        }
+
+type private SingleClientFactory(client: HttpClient) =
+    interface IHttpClientFactory with
+        member _.CreateClient(_name: string) = client
+
+[<Fact>]
+let ``webhook dispatcher delivers single and coalesced queued events without throwing`` () =
+    task {
+        let received = ConcurrentQueue<string * string>()
+        let firstDelivered = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+        let secondDelivered = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+        let mutable count = 0
+
+        use handler =
+            new RecordingHandler(fun req body ->
+                task {
+                    let secret =
+                        if req.Headers.Contains("X-Internal-Secret") then
+                            req.Headers.GetValues("X-Internal-Secret") |> String.concat ","
+                        else
+                            ""
+
+                    received.Enqueue(secret, body)
+                    let n = Interlocked.Increment(&count)
+                    if n = 1 then firstDelivered.TrySetResult() |> ignore
+                    if n = 2 then secondDelivered.TrySetResult() |> ignore
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                })
+
+        use client = new HttpClient(handler)
+        let factory = SingleClientFactory(client) :> IHttpClientFactory
+
+        let cfg =
+            { HttpPort = 10000
+              RtmpPort = 1935
+              Password = "pw"
+              AllowedOrigins = []
+              WebsiteInternalUrl = "https://philasdb-org.fly.dev/internal/livestream"
+              InternalWebhookSecret = "top-secret"
+              PublicBaseUrl = "https://psdb-livestream.fly.dev"
+              PublicHlsUrl = "" }
+
+        let channel = Channel.CreateUnbounded<StreamSnapshot>(UnboundedChannelOptions(SingleReader = true))
+        use dispatcher = new WebhookDispatcherService(cfg, channel.Reader, factory, NullLogger.Instance)
+
+        // Pre-queue rapid transitions before starting so the drain loop coalesces them to sequence 2.
+        channel.Writer.TryWrite(
+            { IsLive = true
+              StreamPath = Some "/live/stream"
+              InstanceId = "inst-abc"
+              Sequence = 1L }
+        )
+        |> ignore
+
+        channel.Writer.TryWrite(
+            { IsLive = false
+              StreamPath = None
+              InstanceId = "inst-abc"
+              Sequence = 2L }
+        )
+        |> ignore
+
+        use cts = new CancellationTokenSource(TimeSpan.FromSeconds 5.0)
+        do! dispatcher.StartAsync(cts.Token)
+        do! firstDelivered.Task.WaitAsync(cts.Token)
+
+        // Enqueue one more single event while running to exercise single-item delivery too.
+        channel.Writer.TryWrite(
+            { IsLive = true
+              StreamPath = Some "/live/sunday"
+              InstanceId = "inst-abc"
+              Sequence = 3L }
+        )
+        |> ignore
+
+        do! secondDelivered.Task.WaitAsync(cts.Token)
+        do! dispatcher.StopAsync(cts.Token)
+
+        let items = received.ToArray()
+        Assert.Equal(2, items.Length)
+        Assert.Equal("top-secret", fst items[0])
+        Assert.Contains("\"isLive\":false", snd items[0])
+        Assert.Contains("\"sequence\":2", snd items[0])
+        Assert.Equal("top-secret", fst items[1])
+        Assert.Contains("\"isLive\":true", snd items[1])
+        Assert.Contains("\"hlsUrl\":\"https://psdb-livestream.fly.dev/hls/live/sunday/output.m3u8\"", snd items[1])
+        Assert.Contains("\"sequence\":3", snd items[1])
+    }

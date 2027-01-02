@@ -1,0 +1,34 @@
+{
+  "name": "embeddinggemma-300m-int8",
+  "description": "google/embeddinggemma-300m via onnx-community/embeddinggemma-300m-ONNX, int8 quantized (candidate; files unpinned until it's chosen).",
+  "tokenizer": "sentencepiece",
+  "addBos": true,
+  "addEos": true,
+  "padTokenId": 0,
+  "dimensions": 768,
+  "maxTokens": 512,
+  "pooling": "model",
+  "outputName": "sentence_embedding",
+  "normalize": true,
+  "queryPrefix": "task: search result | query: ",
+  "documentPrefix": "title: none | text: ",
+  "alsoEvaluateAt": [
+    256
+  ],
+  "referenceTokenizer": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/tokenizer.json",
+  "files": [
+    {
+      "name": "model.onnx",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/onnx/model_quantized.onnx"
+    },
+    {
+      "name": "model_quantized.onnx_data",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/onnx/model_quantized.onnx_data",
+      "optional": true
+    },
+    {
+      "name": "tokenizer.model",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/tokenizer.model"
+    }
+  ]
+}

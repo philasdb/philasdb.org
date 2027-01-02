@@ -1,0 +1,48 @@
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'psdb-livestream'
+primary_region = 'iad'
+
+[build]
+  dockerfile = './Dockerfile'
+
+[env]
+  ALLOWED_ORIGINS = "https://philasdb.org"
+  ASPNETCORE_URLS = "http://[::]:10000"
+  WEBSITE_INTERNAL_URL = "https://philasdb-org.fly.dev/internal/livestream"
+  PUBLIC_BASE_URL = "https://psdb-livestream.fly.dev"
+
+[http_service]
+  internal_port = 10000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[http_service.checks]]
+  grace_period = "10s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/healthz"
+
+[experimental]
+  allowed_public_ports = [1935]
+  auto_rollback = true
+
+[[services]]
+  internal_port = 1935
+  protocol = "tcp"
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[services.ports]]
+  port = 1935
+  handlers = []
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1

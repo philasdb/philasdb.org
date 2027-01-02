@@ -1,0 +1,32 @@
+app = "philasdb-bible"
+primary_region = "iad"
+
+# Deployed from CI with a prebuilt image (flyctl deploy --image), see .github/workflows/ci.yml
+
+[env]
+  ASPNETCORE_ENVIRONMENT = "Production"
+  # bible.db and the model are read-only files in the image; only remote display sessions live on the volume
+  ConnectionStrings__RemoteDb = "Data Source=/data/remote.db"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "10s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 2
+
+[mounts]
+  source = "bible_data"
+  destination = "/data"

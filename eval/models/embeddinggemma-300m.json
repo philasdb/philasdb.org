@@ -1,0 +1,33 @@
+{
+  "name": "embeddinggemma-300m",
+  "description": "google/embeddinggemma-300m via onnx-community/embeddinggemma-300m-ONNX (candidate; files unpinned until it's chosen). 768 dimensions, Matryoshka: the first 512/256/128 also work.",
+  "tokenizer": "sentencepiece",
+  "addBos": true,
+  "addEos": true,
+  "padTokenId": 0,
+  "dimensions": 768,
+  "maxTokens": 512,
+  "pooling": "model",
+  "outputName": "sentence_embedding",
+  "normalize": true,
+  "queryPrefix": "task: search result | query: ",
+  "documentPrefix": "title: none | text: ",
+  "alsoEvaluateAt": [
+    256
+  ],
+  "referenceTokenizer": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/tokenizer.json",
+  "files": [
+    {
+      "name": "model.onnx",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/onnx/model.onnx"
+    },
+    {
+      "name": "model.onnx_data",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/onnx/model.onnx_data"
+    },
+    {
+      "name": "tokenizer.model",
+      "url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main/tokenizer.model"
+    }
+  ]
+}

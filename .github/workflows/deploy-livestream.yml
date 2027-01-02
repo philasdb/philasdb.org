@@ -1,0 +1,45 @@
+name: Deploy Livestream
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'global.json'
+      - 'Directory.Build.props'
+      - 'src/PhilaSDB.ServiceDefaults/**'
+      - 'src/PSDB.LiveStream/**'
+      - 'tests/PSDB.LiveStream.Tests/**'
+      - '.github/workflows/deploy-livestream.yml'
+
+jobs:
+  test:
+    name: Test PSDB.LiveStream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - run: dotnet test --project tests/PSDB.LiveStream.Tests/PSDB.LiveStream.Tests.fsproj
+
+  deploy:
+    name: Deploy psdb-livestream
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-livestream-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - run: flyctl deploy --remote-only --ha=false --config src/PSDB.LiveStream/fly.toml --dockerfile src/PSDB.LiveStream/Dockerfile .
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_LIVESTREAM }}

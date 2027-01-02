@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- One small machine: workstation, non-concurrent GC keeps the heap and thread count small. -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- F# nullness checking for .NET APIs that can return null. -->
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>FS0025;FS3261</WarningsAsErrors>
+    <!-- Don't generate %A-based ToString/Message members for records, unions and exceptions. They pull F#'s
+         reflection-based printf into the binary, which is what NativeAOT warns about. -->
+    <OtherFlags>$(OtherFlags) --reflectionfree</OtherFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Config.fs" />
+    <Compile Include="Bytes.fs" />
+    <Compile Include="Amf0.fs" />
+    <Compile Include="Rtmp/Handshake.fs" />
+    <Compile Include="Rtmp/Chunks.fs" />
+    <Compile Include="Rtmp/Messages.fs" />
+    <Compile Include="Media/Flv.fs" />
+    <Compile Include="Hls/MpegTs.fs" />
+    <Compile Include="Hls/Segmenter.fs" />
+    <Compile Include="Streams.fs" />
+    <Compile Include="Rtmp/Session.fs" />
+    <Compile Include="Rtmp/Server.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PhilaSDB.ServiceDefaults\PhilaSDB.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

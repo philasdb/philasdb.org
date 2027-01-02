@@ -55,7 +55,10 @@ artifacts/
 
 ## .NET Core
 project.json
-global.json
+
+## App runtime data
+.data/
+hls-output/
 
 ## Rider
 *.sln.iml

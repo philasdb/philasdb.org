@@ -1,0 +1,12 @@
+{
+  "description": "The translations built into bible.db. Each source is an OSIS XML file in this directory (eBible.org publishes many). Only add translations whose license allows redistribution. Changing this file or any source rebuilds bible.db.",
+  "translations": [
+    {
+      "id": "kjv",
+      "name": "King James Version",
+      "language": "en",
+      "license": "Public domain",
+      "source": "eng-kjv.osis.xml"
+    }
+  ]
+}

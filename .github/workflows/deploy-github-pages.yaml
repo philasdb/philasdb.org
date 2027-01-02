@@ -1,9 +1,6 @@
 name: Deploy Github Pages
 
 on:
-  push:
-    branches: ["main"]
-    paths: ["src/philasdb.site/**"]
   workflow_dispatch:
 
 jobs:

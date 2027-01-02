@@ -1,0 +1,85 @@
+open System
+open System.IO
+open Microsoft.AspNetCore.Builder
+open Microsoft.Extensions.Configuration
+open Microsoft.Extensions.DependencyInjection
+open Microsoft.Extensions.Hosting
+open Microsoft.Extensions.Logging
+open Oxpecker
+open PhilaSDB.Web
+open PhilaSDB.Web.BulletinService
+open PhilaSDB.Web.Domain
+open PhilaSDB.Web.LivestreamState
+open PhilaSDB.Web.OsisBible
+open PhilaSDB.Web.SermonService
+
+[<EntryPoint>]
+let main args =
+    let builder = WebApplication.CreateBuilder(args)
+
+    builder.AddServiceDefaults() |> ignore
+
+    let getEnvOrConfig (envKey: string) (configKey: string) (fallback: string) =
+        let envVal = Environment.GetEnvironmentVariable(envKey)
+        if not (String.IsNullOrWhiteSpace(envVal)) then
+            envVal
+        else
+            let cfgVal = builder.Configuration[configKey]
+            if not (String.IsNullOrWhiteSpace(cfgVal)) then cfgVal else fallback
+
+    let websiteConfig: WebsiteConfig =
+        { YouTubeApiKey = getEnvOrConfig "YOUTUBE_API_KEY" "Website:YouTubeApiKey" ""
+          YouTubeChannelId = getEnvOrConfig "YOUTUBE_CHANNEL_ID" "Website:YouTubeChannelId" "UCtQ_XJELDHnjEolMjmIVpHw"
+          InternalWebhookSecret = getEnvOrConfig "INTERNAL_WEBHOOK_SECRET" "Website:InternalWebhookSecret" ""
+          DefaultHlsUrl =
+            getEnvOrConfig
+                "DEFAULT_HLS_URL"
+                "Website:DefaultHlsUrl"
+                "https://psdb-livestream.fly.dev/hls/live/demo/output.m3u8"
+          LivestreamInternalUrl = getEnvOrConfig "LIVESTREAM_INTERNAL_URL" "Website:LivestreamInternalUrl" ""
+          BibleBaseUrl = getEnvOrConfig "BIBLE_BASE_URL" "Website:BibleBaseUrl" "https://bible.philasdb.org" }
+
+    let dataDir = Path.Combine(AppContext.BaseDirectory, "Data")
+    let osisPath = Path.Combine(dataDir, "eng-kjv.osis.xml")
+
+    builder.Services.AddRouting() |> ignore
+    builder.Services.AddOxpecker() |> ignore
+    builder.Services.AddHttpClient("YouTube") |> ignore
+    builder.Services.AddHttpClient("LivestreamSync") |> ignore
+    builder.Services.AddSingleton<WebsiteConfig>(websiteConfig) |> ignore
+    builder.Services.AddSingleton<OsisBibleStore>(fun _ -> OsisBibleStore(osisPath)) |> ignore
+
+    builder.Services.AddSingleton<BulletinStore>(fun sp ->
+        BulletinStore(dataDir, sp.GetRequiredService<ILogger<BulletinStore>>()))
+    |> ignore
+
+    builder.Services.AddSingleton<SermonService>() |> ignore
+    builder.Services.AddSingleton<LivestreamStateService>() |> ignore
+    builder.Services.AddHostedService<LivestreamStartupSyncService>() |> ignore
+
+    let app = builder.Build()
+
+    let endpoints =
+        [ GET
+              [ route "/" Handlers.homeHandler
+                route "/about" Handlers.aboutHandler
+                route "/giving" Handlers.givingHandler
+                route "/sermons" Handlers.sermonsHandler
+                route "/livestream" Handlers.livestreamHandler
+                route "/livestream/events" Handlers.livestreamEventsHandler
+                route "/bulletin" Handlers.latestBulletinHandler
+                route "/bulletin/archive" Handlers.bulletinArchiveHandler
+                route "/bulletin/{date}" Handlers.bulletinByDateHandler
+                route "/concert/2025" Handlers.concert2025Handler
+                route "/concert/2025/menu" Handlers.concert2025MenuHandler
+                route "/concert/2026" Handlers.concert2026Handler
+                route "/tyler-gahagan" Handlers.tylerGahaganHandler
+                route "/healthz" Handlers.healthzHandler ]
+          POST [ route "/internal/livestream" Handlers.internalLivestreamWebhookHandler ] ]
+
+    app.UseStaticFiles() |> ignore
+    app.UseRouting() |> ignore
+    app.UseOxpecker(endpoints) |> ignore
+
+    app.Run()
+    0

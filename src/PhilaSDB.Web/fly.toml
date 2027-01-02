@@ -1,0 +1,31 @@
+app = "philasdb-org"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ASPNETCORE_ENVIRONMENT = "Production"
+  ASPNETCORE_URLS = "http://+:8080"
+  LIVESTREAM_INTERNAL_URL = "http://psdb-livestream.internal:10000/api/status"
+  DEFAULT_HLS_URL = "https://psdb-livestream.fly.dev/hls/live/demo/output.m3u8"
+  BIBLE_BASE_URL = "https://bible.philasdb.org"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

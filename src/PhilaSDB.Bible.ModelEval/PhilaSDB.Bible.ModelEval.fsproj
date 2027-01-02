@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compares embedding models on Bible search questions (eval/README.md). Native AOT like the app and
+       the data builder (`dotnet publish -r <rid>`); `dotnet run` works too. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PhilaSDB.Bible.Data\PhilaSDB.Bible.Data.fsproj" />
+  </ItemGroup>
+
+</Project>

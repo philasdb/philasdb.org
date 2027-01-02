@@ -1,0 +1,497 @@
+/* KJV Bible App — custom styles (no framework) */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  --text: #1a1a1a;
+  --text-muted: #6b7280;
+  --link: #1a6fb5;
+  --link-hover: #0d4f82;
+  --border: #e5e7eb;
+  --bg: #fff;
+  --bg-subtle: #f9fafb;
+  --active-bg: #e8f0fe;
+  --highlight-bg: #fef3c7;
+  --button-bg: #1a6fb5;
+  --button-hover: #0d4f82;
+  --focus: #1a6fb5;
+  --radius: 4px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #e5e7eb;
+  --text-muted: #a5adba;
+  --link: #8ac5ff;
+  --link-hover: #bbdeff;
+  --border: #4b5563;
+  --bg: #171b22;
+  --bg-subtle: #222833;
+  --active-bg: #293e55;
+  --highlight-bg: #604c16;
+  --focus: #8ac5ff;
+}
+
+:root[data-theme="parchment"] {
+  color-scheme: light;
+  --text: #392f25;
+  --text-muted: #74614c;
+  --link: #785020;
+  --link-hover: #513514;
+  --border: #cdbb9a;
+  --bg: #f5ecd7;
+  --bg-subtle: #ece0c4;
+  --active-bg: #e4d2ab;
+  --highlight-bg: #e8cb83;
+  --button-bg: #785020;
+  --button-hover: #513514;
+  --focus: #785020;
+}
+
+:root[data-text-size="large"] { font-size: 125%; }
+:root[data-text-size="extra-large"] { font-size: 150%; }
+
+body {
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--bg);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 1rem;
+  line-height: 1.6;
+  font-size: 1rem;
+}
+
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--link-hover); text-decoration: underline; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ─── Header & search ─────────────────────────────────────────────── */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);
+  padding: 0.75rem 0 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.icon {
+  display: block;
+  flex: none;
+}
+
+.icon-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.icon-button:hover,
+.icon-button.is-active {
+  color: var(--link);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  text-decoration: none;
+}
+
+.topbar-title {
+  flex: 1 1 auto;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.search-form {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.search-bar {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.search-input-wrap {
+  flex: 1 1 0%;
+  min-width: 0;
+  position: relative;
+}
+
+.search-bar input[type="search"] {
+  width: 100%;
+  height: 2.5rem;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: var(--radius) 0 0 var(--radius);
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.search-bar input[type="search"]:focus {
+  border-color: var(--link);
+  box-shadow: 0 0 0 2px rgba(26, 111, 181, 0.15);
+}
+
+.search-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.5rem;
+  padding: 0;
+  background: var(--button-bg);
+  color: #fff;
+  border: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  cursor: pointer;
+}
+
+.search-button:hover {
+  background: var(--button-hover);
+}
+
+/* ─── Reading appearance ──────────────────────────────────────────── */
+
+.appearance-panel {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.appearance-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+}
+
+.appearance-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.appearance-field label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.appearance-form select,
+.appearance-form button {
+  font: inherit;
+  max-width: 100%;
+  padding: 0.3rem 0.5rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.appearance-form button {
+  cursor: pointer;
+}
+
+.appearance-form button:hover {
+  border-color: var(--link);
+}
+
+/* ─── Settings ────────────────────────────────────────────────────── */
+
+.settings-section {
+  margin: 1rem 0 1.5rem;
+}
+
+.settings-section h3 {
+  margin: 0 0 0.5rem;
+}
+
+.settings-section p {
+  margin: 0 0 0.5rem;
+}
+
+.settings-link-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.settings-link-row:hover {
+  background: var(--bg-subtle);
+  text-decoration: none;
+}
+
+/* ─── Autocomplete dropdown ──────────────────────────────────────── */
+
+.autocomplete-list {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.autocomplete-item {
+  padding: 0.45rem 0.65rem;
+  cursor: pointer;
+}
+
+.autocomplete-item:hover,
+.autocomplete-item.active {
+  background: var(--active-bg);
+  color: var(--link);
+}
+
+/* ─── Main content ────────────────────────────────────────────────── */
+
+main {
+  padding: 0.5rem 0 2.5rem;
+}
+
+h2 {
+  font-size: 1.35rem;
+  margin: 0.75rem 0 0.35rem;
+  line-height: 1.3;
+}
+
+h2 small {
+  font-weight: 400;
+  font-size: 0.75em;
+  color: var(--text-muted);
+}
+
+/* ─── Passage rendering ───────────────────────────────────────────── */
+
+.passage {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.passage:last-child {
+  border-bottom: none;
+}
+
+.passage-text {
+  margin: 0.25rem 0 0.4rem;
+  font-size: 1.1rem;
+  line-height: 1.8;
+}
+
+.verse {
+  margin: 0 0 0.5rem;
+}
+
+.passage-text sup {
+  color: var(--text-muted);
+  font-size: 0.7em;
+  font-weight: 600;
+  margin-right: 0.1em;
+  vertical-align: super;
+}
+
+.passage-footer {
+  font-size: 0.9rem;
+}
+
+/* ─── Home page help ──────────────────────────────────────────────── */
+
+section ul {
+  padding-left: 1.5rem;
+}
+
+section li {
+  margin-bottom: 0.25rem;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-subtle);
+  padding: 0.15em 0.35em;
+  border-radius: 3px;
+}
+
+/* ─── Chapter grid ────────────────────────────────────────────────── */
+
+.book-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.book-link {
+  display: inline-block;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.book-link:hover {
+  background: var(--button-bg);
+  color: #fff;
+  text-decoration: none;
+}
+
+.chapter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.chapter-link {
+  display: inline-block;
+  min-width: 2.2rem;
+  text-align: center;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.chapter-link:hover {
+  background: var(--button-bg);
+  color: #fff;
+  text-decoration: none;
+}
+
+/* ─── Not found ──────────────────────────────────────────────────── */
+
+.not-found-msg {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ─── Suggestions ────────────────────────────────────────────────── */
+
+.suggestions {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+}
+
+/* ─── Vector search results ──────────────────────────────────────── */
+
+.vector-results {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.6rem 0.85rem;
+    margin-bottom: 1rem;
+    font-size: 0.93rem;
+}
+
+.vector-results-header {
+    margin-bottom: 0.35rem;
+    color: var(--text-muted);
+}
+
+.vector-result {
+    padding: 0.3rem 0;
+}
+
+.vector-result + .vector-result {
+    border-top: 1px solid var(--border);
+}
+
+/* ─── Search highlights ──────────────────────────────────────────── */
+
+.search-result mark {
+  background: var(--highlight-bg);
+  color: inherit;
+  padding: 0.05em 0.1em;
+  border-radius: 2px;
+}
+
+/* ─── Search results ──────────────────────────────────────────────── */
+
+.search-result {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-result:last-child {
+  border-bottom: none;
+}
+
+/* ─── Chapter navigation ──────────────────────────────────────────── */
+
+.chapter-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+}
+
+#search-sentinel {
+  padding: 1rem 0;
+  text-align: center;
+  color: var(--text-muted);
+}
