@@ -28,13 +28,15 @@ let homePage (status: LivestreamStatus) =
             section (id = "hero") {
                 div (style = "position: relative; width: 100%; height: auto; aspect-ratio: 16/9;") {
                     img(
-                        src = "/images/cover_image.webp",
+                        src = "/images/cover_image.webp?v=1",
                         alt = "Philadelphia Seventh Day Baptist Church",
                         width = 925,
                         height = 520,
                         style = "width: 100%; height: 100%; object-fit: cover;",
                         loading = "eager"
                     )
+                        .attr("srcset", "/images/cover_image-640.webp?v=1 640w, /images/cover_image.webp?v=1 925w")
+                        .attr("sizes", "(max-width: 768px) calc(100vw - 2rem), 925px")
                         .attr("fetchpriority", "high")
                 }
 
@@ -56,7 +58,7 @@ let homePage (status: LivestreamStatus) =
                     div (class' = "pastor-bio") {
                         blockquote () {
                             img(
-                                src = "/images/pastor.webp",
+                                src = "/images/pastor.webp?v=1",
                                 alt = "Pastor",
                                 width = 180,
                                 height = 180,
@@ -197,7 +199,15 @@ let homePage (status: LivestreamStatus) =
             }
         }
 
-    mainLayout "Home" "" defaultDescription status false [] content
+    let extraHead: HtmlElement list =
+        [ link(rel = "preload")
+              .attr("as", "image")
+              .attr("imagesrcset", "/images/cover_image-640.webp?v=1 640w, /images/cover_image.webp?v=1 925w")
+              .attr("imagesizes", "(max-width: 768px) calc(100vw - 2rem), 925px")
+              .attr("fetchpriority", "high")
+          :> HtmlElement ]
+
+    mainLayout "Home" "" defaultDescription status false extraHead content
 
 let aboutPage (status: LivestreamStatus) =
     let content =
@@ -306,7 +316,7 @@ let givingPage (status: LivestreamStatus) =
 
                     a (href = "https://cash.app/$philasdb", target = "_blank", rel = "noopener noreferrer") {
                         img(
-                            src = "/images/cashapp.webp",
+                            src = "/images/cashapp.webp?v=1",
                             width = 256,
                             height = 256,
                             id = "cashapp",
@@ -431,7 +441,7 @@ let livestreamPage (status: LivestreamStatus) =
                         style = "position: relative; width: 100%; height: auto; aspect-ratio: 16/9;",
                         controls = true,
                         preload = "auto",
-                        poster = "/images/cover_image.webp"
+                        poster = "/images/cover_image.webp?v=1"
                     ) {
                         p (class' = "vjs-no-js") {
                             "To view this video please enable JavaScript, and consider upgrading to a web browser that "
@@ -751,7 +761,7 @@ body { font-family: 'Arial', sans-serif; padding: 1rem; max-width: 800px; margin
 
                     div (class' = "cashapp-qr") {
                         img(
-                            src = "/images/cashapp.webp",
+                            src = "/images/cashapp.webp?v=1",
                             alt = "Cash App Payment",
                             width = 288,
                             height = 288,

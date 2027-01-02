@@ -1,8 +1,20 @@
 module PhilaSDB.Web.Views.Layout
 
+open System.IO
+open System.Reflection
 open Oxpecker.ViewEngine
 open PhilaSDB.Web.Domain
 open PhilaSDB.Web.Views.Components
+
+let private inlineCss =
+    let baseCss = "html, body { margin: 0; width: 100%; height: 100%; }"
+    let asm = Assembly.GetExecutingAssembly()
+
+    match asm.GetManifestResourceStream("PhilaSDB.Web.global.css") with
+    | null -> baseCss
+    | stream ->
+        use reader = new StreamReader(stream)
+        baseCss + "\n" + reader.ReadToEnd()
 
 let mainLayout
     (pageTitle: string)
@@ -41,13 +53,10 @@ let mainLayout
             link (rel = "canonical", href = canonicalUrl)
             link (rel = "icon", type' = "image/x-icon", href = "/favicon.ico")
             link (rel = "stylesheet", href = "/css/pico.min.css?v=2.1.1")
-            link (rel = "stylesheet", href = "/css/global.css?v=2")
-            style () { raw "html, body { margin: 0; width: 100%; height: 100%; }" }
+            style () { raw inlineCss }
 
             if isLivestreamPage then
                 script (type' = "module", src = "/js/datastar.js?v=1.0.5")
-
-            script (async = true, src = "https://www.googletagmanager.com/gtag/js?id=G-MZMXKFJVK9")
 
             script () {
                 raw
@@ -56,6 +65,12 @@ window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', 'G-MZMXKFJVK9');
+window.addEventListener('load', function () {
+  var s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://www.googletagmanager.com/gtag/js?id=G-MZMXKFJVK9';
+  document.head.appendChild(s);
+});
 """
             }
 

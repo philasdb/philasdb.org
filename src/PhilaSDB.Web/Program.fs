@@ -54,11 +54,11 @@ let main args =
     |> ignore
 
     builder.Services.Configure<BrotliCompressionProviderOptions>(fun (options: BrotliCompressionProviderOptions) ->
-        options.Level <- CompressionLevel.Fastest)
+        options.Level <- CompressionLevel.Optimal)
     |> ignore
 
     builder.Services.Configure<GzipCompressionProviderOptions>(fun (options: GzipCompressionProviderOptions) ->
-        options.Level <- CompressionLevel.Fastest)
+        options.Level <- CompressionLevel.Optimal)
     |> ignore
 
     builder.Services.AddRouting() |> ignore
@@ -107,8 +107,16 @@ let main args =
     staticFileOptions.OnPrepareResponse <-
         fun ctx ->
             let headers = ctx.Context.Response.Headers
+            let path = ctx.Context.Request.Path.Value
 
-            if ctx.Context.Request.Query.ContainsKey("v") then
+            let isImmutableAsset =
+                ctx.Context.Request.Query.ContainsKey("v")
+                || (not (isNull path)
+                    && (path.StartsWith("/css/", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/js/", StringComparison.OrdinalIgnoreCase)
+                        || path.StartsWith("/images/", StringComparison.OrdinalIgnoreCase)))
+
+            if isImmutableAsset then
                 headers.CacheControl <- "public, max-age=31536000, immutable"
             else
                 headers.CacheControl <- "public, max-age=604800"
