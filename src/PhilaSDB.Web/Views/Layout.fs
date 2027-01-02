@@ -65,12 +65,17 @@ window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', 'G-MZMXKFJVK9');
-window.addEventListener('load', function () {
+function loadGtag() {
   var s = document.createElement('script');
   s.async = true;
   s.src = 'https://www.googletagmanager.com/gtag/js?id=G-MZMXKFJVK9';
   document.head.appendChild(s);
-});
+}
+if (document.readyState === 'complete') {
+  loadGtag();
+} else {
+  window.addEventListener('load', loadGtag, { once: true });
+}
 """
             }
 

@@ -107,16 +107,8 @@ let main args =
     staticFileOptions.OnPrepareResponse <-
         fun ctx ->
             let headers = ctx.Context.Response.Headers
-            let path = ctx.Context.Request.Path.Value
 
-            let isImmutableAsset =
-                ctx.Context.Request.Query.ContainsKey("v")
-                || (not (isNull path)
-                    && (path.StartsWith("/css/", StringComparison.OrdinalIgnoreCase)
-                        || path.StartsWith("/js/", StringComparison.OrdinalIgnoreCase)
-                        || path.StartsWith("/images/", StringComparison.OrdinalIgnoreCase)))
-
-            if isImmutableAsset then
+            if ctx.Context.Request.Query.ContainsKey("v") then
                 headers.CacheControl <- "public, max-age=31536000, immutable"
             else
                 headers.CacheControl <- "public, max-age=604800"
