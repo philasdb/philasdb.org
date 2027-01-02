@@ -14,10 +14,15 @@ type SermonResult =
     { Sermons: SermonItem list
       ErrorMessage: string option }
 
-type SermonService(httpClientFactory: IHttpClientFactory, config: WebsiteConfig, logger: ILogger<SermonService>) =
+type SermonService
+    (
+        httpClientFactory: IHttpClientFactory,
+        config: WebsiteConfig,
+        logger: ILogger<SermonService>,
+        cacheTtl: TimeSpan,
+        failureBackoff: TimeSpan
+    ) =
     let cacheLock = new SemaphoreSlim(1, 1)
-    let cacheTtl = TimeSpan.FromMinutes(20.0)
-    let failureBackoff = TimeSpan.FromMinutes(2.0)
     let mutable cachedSermons: SermonItem list option = None
     let mutable cachedAt: DateTimeOffset = DateTimeOffset.MinValue
     let mutable retryAfter: DateTimeOffset = DateTimeOffset.MinValue
@@ -105,10 +110,14 @@ type SermonService(httpClientFactory: IHttpClientFactory, config: WebsiteConfig,
                 |> Seq.toList
         }
 
+    new(httpClientFactory: IHttpClientFactory, config: WebsiteConfig, logger: ILogger<SermonService>) =
+        SermonService(httpClientFactory, config, logger, TimeSpan.FromMinutes(20.0), TimeSpan.FromMinutes(2.0))
+
     member _.GetSermonsAsync(ct: CancellationToken) : Task<SermonResult> =
         let fallbackResult () =
             match cachedSermons with
-            | Some stale -> { Sermons = stale; ErrorMessage = None }
+            | Some (_ :: _ as stale) -> { Sermons = stale; ErrorMessage = None }
+            | Some []
             | None ->
                 { Sermons = []
                   ErrorMessage = Some "Unable to load sermons right now. Please visit our YouTube channel." }

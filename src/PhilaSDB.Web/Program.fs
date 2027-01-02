@@ -72,7 +72,13 @@ let main args =
         BulletinStore(dataDir, sp.GetRequiredService<ILogger<BulletinStore>>()))
     |> ignore
 
-    builder.Services.AddSingleton<SermonService>() |> ignore
+    builder.Services.AddSingleton<SermonService>(fun sp ->
+        SermonService(
+            sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
+            sp.GetRequiredService<WebsiteConfig>(),
+            sp.GetRequiredService<ILogger<SermonService>>()
+        ))
+    |> ignore
     builder.Services.AddSingleton<LivestreamStateService>() |> ignore
     builder.Services.AddHostedService<LivestreamStartupSyncService>() |> ignore
 

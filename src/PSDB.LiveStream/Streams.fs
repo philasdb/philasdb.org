@@ -56,11 +56,29 @@ type StreamSnapshot =
 /// Only one stream is published at a time. The website's "live" indicator follows that stream.
 type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
     let gate = obj ()
+    let claimGate = obj ()
     let instanceId = Guid.NewGuid().ToString("N")
     let mutable publisher: Publisher option = None
     let mutable live = false
     let mutable sequence = 0L
     let notify = defaultArg onLiveChanged ignore
+
+    let releaseLocked (sessionId: int64) =
+        match publisher with
+        | Some p when p.SessionId = sessionId ->
+            let wasLive = live
+            publisher <- None
+            live <- false
+
+            if wasLive then
+                sequence <- sequence + 1L
+
+                notify
+                    { IsLive = false
+                      StreamPath = None
+                      InstanceId = instanceId
+                      Sequence = sequence }
+        | _ -> ()
 
     member _.IsLive = lock gate (fun () -> live)
 
@@ -78,27 +96,36 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
     /// until the idle timeout, and the encoder's reconnect would otherwise be refused until then.
     /// evict must stop the session from touching the stream's output before it returns.
     member _.Claim(sessionId: int64, streamPath: string, evict: unit -> unit) =
-        let result, previous =
-            lock gate (fun () ->
-                let claim () =
-                    publisher <-
-                        Some
-                            { SessionId = sessionId
-                              Path = streamPath
-                              Evict = evict }
+        lock claimGate (fun () ->
+            let result, previous =
+                lock gate (fun () ->
+                    let claim () =
+                        publisher <-
+                            Some
+                                { SessionId = sessionId
+                                  Path = streamPath
+                                  Evict = evict }
 
-                match publisher with
-                | None ->
-                    claim ()
-                    Claimed, None
-                | Some current when current.Path = streamPath ->
-                    claim ()
-                    TookOver, Some current
-                | Some current -> Busy current.Path, None)
+                    match publisher with
+                    | None ->
+                        claim ()
+                        Claimed, None
+                    | Some current when current.Path = streamPath ->
+                        claim ()
+                        TookOver, Some current
+                    | Some current -> Busy current.Path, None)
 
-        // Outside the lock: eviction waits for the old session's in-flight HLS write.
-        previous |> Option.iter (fun p -> p.Evict())
-        result
+            // Outside the state lock (but serialized by claimGate): eviction waits for the old session's
+            // in-flight HLS write to complete before any third publisher can take over the same stream.
+            match previous with
+            | None -> result
+            | Some p ->
+                try
+                    p.Evict()
+                    result
+                with _ ->
+                    lock gate (fun () -> releaseLocked sessionId)
+                    reraise ())
 
     member _.MarkLive(sessionId: int64) =
         lock gate (fun () ->
@@ -114,23 +141,7 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
                       Sequence = sequence }
             | _ -> ())
 
-    member _.Release(sessionId: int64) =
-        lock gate (fun () ->
-            match publisher with
-            | Some p when p.SessionId = sessionId ->
-                let wasLive = live
-                publisher <- None
-                live <- false
-
-                if wasLive then
-                    sequence <- sequence + 1L
-
-                    notify
-                        { IsLive = false
-                          StreamPath = None
-                          InstanceId = instanceId
-                          Sequence = sequence }
-            | _ -> ())
+    member _.Release(sessionId: int64) = lock gate (fun () -> releaseLocked sessionId)
 
 type PreparedOutput =
     { Directory: string

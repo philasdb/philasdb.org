@@ -324,5 +324,166 @@ let ``session releases registry claim when HLS output initialization fails`` () 
                 listener.Stop()
         finally
             if File.Exists blockingFile then
-                File.Delete blockingFile
+                File.Delete(blockingFile)
+    }
+
+[<Fact>]
+let ``concurrent three-publisher takeover waits for prior eviction before allowing third publisher`` () =
+    task {
+        let registry = StreamRegistry()
+        use aEvictStarted = new ManualResetEventSlim(false)
+        use allowAEvictToFinish = new ManualResetEventSlim(false)
+        let mutable aEvictFinished = false
+        let mutable aFinishedBeforeBEvicted = false
+
+        Assert.Equal(
+            Claimed,
+            registry.Claim(
+                1L,
+                "/live/a",
+                fun () ->
+                    aEvictStarted.Set()
+                    allowAEvictToFinish.Wait()
+                    Volatile.Write(&aEvictFinished, true)
+            )
+        )
+
+        let claimB =
+            Task.Run(fun () ->
+                registry.Claim(
+                    2L,
+                    "/live/a",
+                    fun () -> aFinishedBeforeBEvicted <- Volatile.Read(&aEvictFinished)
+                ))
+
+        Assert.True(aEvictStarted.Wait(TimeSpan.FromSeconds 5.0))
+
+        // Third publisher attempts to take over while B is still waiting for A's eviction.
+        let claimC = Task.Run(fun () -> registry.Claim(3L, "/live/a", ignore))
+
+        // C must remain blocked on the claim mutex while A's eviction has not completed.
+        let! finishedEarly = Task.WhenAny(claimC, Task.Delay(50))
+        Assert.False(obj.ReferenceEquals(finishedEarly, claimC))
+        Assert.False(Volatile.Read(&aEvictFinished))
+
+        allowAEvictToFinish.Set()
+
+        let! resultB = claimB.WaitAsync(TimeSpan.FromSeconds 5.0)
+        let! resultC = claimC.WaitAsync(TimeSpan.FromSeconds 5.0)
+
+        Assert.Equal(TookOver, resultB)
+        Assert.Equal(TookOver, resultC)
+        Assert.True(aFinishedBeforeBEvicted)
+        Assert.Equal(Some "/live/a", registry.CurrentPath)
+    }
+
+[<Fact>]
+let ``takeover rolls back successor claim if previous session eviction throws`` () =
+    let registry = StreamRegistry()
+
+    Assert.Equal(Claimed, registry.Claim(1L, "/live/a", fun () -> raise (ObjectDisposedException("abort"))))
+    registry.MarkLive 1L
+
+    Assert.Throws<ObjectDisposedException>(fun () ->
+        registry.Claim(2L, "/live/a", ignore) |> ignore)
+    |> ignore
+
+    Assert.Equal(None, registry.CurrentPath)
+    Assert.False registry.IsLive
+    Assert.Equal(Claimed, registry.Claim(3L, "/live/other", ignore))
+
+[<Fact>]
+let ``disconnect racing with takeover does not throw or strand registry claim`` () =
+    task {
+        let root = Path.Combine(Path.GetTempPath(), $"psdb-takeover-race-{Guid.NewGuid():N}")
+
+        try
+            let listener = new TcpListener(IPAddress.Loopback, 0)
+            listener.Start()
+
+            try
+                let port = (listener.LocalEndpoint :?> IPEndPoint).Port
+
+                let connectAndPublish () =
+                    task {
+                        let acceptTask = listener.AcceptSocketAsync()
+                        let client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
+                        do! client.ConnectAsync(IPAddress.Loopback, port)
+                        let! serverSocket = acceptTask
+                        return client, serverSocket
+                    }
+
+                let sendPublish (client: Socket) =
+                    task {
+                        let stream = new NetworkStream(client, false)
+                        let c0c1 = Array.zeroCreate<byte> (1 + Handshake.PacketSize)
+                        c0c1[0] <- 3uy
+                        do! stream.WriteAsync(c0c1.AsMemory())
+
+                        let s0s1s2 = Array.zeroCreate<byte> (1 + 2 * Handshake.PacketSize)
+                        do! stream.ReadExactlyAsync(s0s1s2.AsMemory())
+                        do! stream.WriteAsync(s0s1s2.AsMemory(1, Handshake.PacketSize))
+
+                        let writer = ChunkWriter(stream)
+
+                        let sendCommand streamId values =
+                            writer.Write(
+                                Messages.ChunkStreamId.Command,
+                                { Timestamp = 0u
+                                  TypeId = MessageType.CommandAmf0
+                                  StreamId = streamId
+                                  Payload = encode values }
+                            )
+
+                        sendCommand 0 [ String "connect"; Number 1.0; Object [ "app", String "live" ] ]
+                        sendCommand 0 [ String "createStream"; Number 2.0; Null ]
+                        sendCommand 1 [ String "publish"; Number 3.0; Null; String "demo?password=secret"; String "live" ]
+                        do! writer.FlushAsync(CancellationToken.None)
+                        return stream
+                    }
+
+                for i in 1..8 do
+                    let registry = StreamRegistry()
+                    let outputs = HlsOutputs(root, TimeSpan.FromSeconds 5.0, NullLogger.Instance)
+                    let options = defaultSessionOptions "secret"
+
+                    let! client1, server1 = connectAndPublish ()
+                    let session1 = RtmpSession(int64 (i * 2 - 1), server1, options, registry, outputs, NullLogger.Instance)
+                    let run1 = session1.RunAsync(CancellationToken.None)
+                    use! _stream1 = sendPublish client1
+
+                    // Wait until session 1 has claimed /live/demo.
+                    let sw = Diagnostics.Stopwatch.StartNew()
+                    while registry.CurrentPath <> Some "/live/demo" && sw.Elapsed < TimeSpan.FromSeconds 2.0 do
+                        do! Task.Delay(5)
+
+                    Assert.Equal(Some "/live/demo", registry.CurrentPath)
+
+                    let! client2, server2 = connectAndPublish ()
+                    let session2 = RtmpSession(int64 (i * 2), server2, options, registry, outputs, NullLogger.Instance)
+                    let run2 = session2.RunAsync(CancellationToken.None)
+
+                    // Race session 1 disconnecting (disposing abort) against session 2 taking over.
+                    client1.Dispose()
+                    use! _stream2 = sendPublish client2
+
+                    do! run1.WaitAsync(TimeSpan.FromSeconds 5.0)
+
+                    // Session 2 should cleanly hold the stream, and closing it must release the registry.
+                    let sw2 = Diagnostics.Stopwatch.StartNew()
+                    while registry.CurrentPath <> Some "/live/demo" && sw2.Elapsed < TimeSpan.FromSeconds 2.0 do
+                        do! Task.Delay(5)
+
+                    Assert.Equal(Some "/live/demo", registry.CurrentPath)
+
+                    client2.Dispose()
+                    do! run2.WaitAsync(TimeSpan.FromSeconds 5.0)
+
+                    Assert.Equal(None, registry.CurrentPath)
+                    Assert.Equal(Claimed, registry.Claim(999L, "/live/other", ignore))
+            finally
+                listener.Stop()
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
     }

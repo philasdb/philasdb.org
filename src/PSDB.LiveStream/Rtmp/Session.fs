@@ -109,15 +109,17 @@ type RtmpSession
     let abort = new CancellationTokenSource()
     let outputGate = obj ()
     let mutable evicted = false
+    let mutable abortDisposed = false
     let mutable output: HlsWriter option = None
 
     /// Called from the session taking over. After it returns, this session never touches the stream output.
     let evict () =
         lock outputGate (fun () ->
             evicted <- true
-            output |> Option.iter _.Abandon())
+            output |> Option.iter _.Abandon()
 
-        abort.Cancel()
+            if not abortDisposed then
+                abort.Cancel())
 
     let send chunkStreamId message = writer.Write(chunkStreamId, message)
 
@@ -132,7 +134,9 @@ type RtmpSession
             phaseStarted <- Stopwatch.GetTimestamp()
 
             // An evicted session's output now belongs to its successor: leave it alone.
-            if not evicted then
+            let wasEvicted = lock outputGate (fun () -> evicted)
+
+            if not wasEvicted then
                 try
                     publication.Hls.Finish()
                 with ex ->
@@ -379,5 +383,8 @@ type RtmpSession
                 stopPublishing "connection closed"
                 input.Dispose()
                 network.Dispose()
-                abort.Dispose()
+
+                lock outputGate (fun () ->
+                    abortDisposed <- true
+                    abort.Dispose())
         }
