@@ -210,7 +210,9 @@ type RtmpSession
                 reraise ()
 
         match created with
-        | None -> closeRequested <- true
+        | None ->
+            registry.Release id
+            closeRequested <- true
         | Some(prepared, hls) ->
             state <-
                 Publishing
@@ -241,10 +243,14 @@ type RtmpSession
                 logger.LogWarning("Session {Session}: rejected publish to {Path} from {Remote}: wrong password", id, path, remote)
                 rejectPublish streamId "NetStream.Publish.Unauthorized" "Authorization failed."
             else
-                match registry.Claim(id, path, evict) with
+                let canClaim () =
+                    lock outputGate (fun () -> not evicted && not abortDisposed)
+
+                match registry.Claim(id, path, evict, canClaim) with
                 | Busy current ->
                     logger.LogWarning("Session {Session}: rejected publish to {Path}: {Current} is live", id, path, current)
                     rejectPublish streamId "NetStream.Publish.BadName" "Another stream is already being published."
+                | Cancelled -> closeRequested <- true
                 | TookOver ->
                     logger.LogInformation("Session {Session}: took over {Path} from a previous connection", id, path)
                     startPublishing app stream streamId

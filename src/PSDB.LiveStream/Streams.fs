@@ -41,6 +41,8 @@ type ClaimResult =
     /// from); the previous session has been evicted.
     | TookOver
     | Busy of currentPath: string
+    /// The claimant became ineligible (for example, already evicted or cancelled) before the claim took effect.
+    | Cancelled
 
 type private Publisher =
     { SessionId: int64
@@ -95,37 +97,43 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
     /// claimed replaces the old session: when an encoder's connection drops silently, the server can't tell
     /// until the idle timeout, and the encoder's reconnect would otherwise be refused until then.
     /// evict must stop the session from touching the stream's output before it returns.
-    member _.Claim(sessionId: int64, streamPath: string, evict: unit -> unit) =
+    /// Optional canClaim is checked while holding the claim mutex before replacing any current publisher.
+    member _.Claim(sessionId: int64, streamPath: string, evict: unit -> unit, ?canClaim: unit -> bool) =
+        let isEligible = defaultArg canClaim (fun () -> true)
+
         lock claimGate (fun () ->
-            let result, previous =
-                lock gate (fun () ->
-                    let claim () =
-                        publisher <-
-                            Some
-                                { SessionId = sessionId
-                                  Path = streamPath
-                                  Evict = evict }
+            if not (isEligible ()) then
+                Cancelled
+            else
+                let result, previous =
+                    lock gate (fun () ->
+                        let claim () =
+                            publisher <-
+                                Some
+                                    { SessionId = sessionId
+                                      Path = streamPath
+                                      Evict = evict }
 
-                    match publisher with
-                    | None ->
-                        claim ()
-                        Claimed, None
-                    | Some current when current.Path = streamPath ->
-                        claim ()
-                        TookOver, Some current
-                    | Some current -> Busy current.Path, None)
+                        match publisher with
+                        | None ->
+                            claim ()
+                            Claimed, None
+                        | Some current when current.Path = streamPath ->
+                            claim ()
+                            TookOver, Some current
+                        | Some current -> Busy current.Path, None)
 
-            // Outside the state lock (but serialized by claimGate): eviction waits for the old session's
-            // in-flight HLS write to complete before any third publisher can take over the same stream.
-            match previous with
-            | None -> result
-            | Some p ->
-                try
-                    p.Evict()
-                    result
-                with _ ->
-                    lock gate (fun () -> releaseLocked sessionId)
-                    reraise ())
+                // Outside the state lock (but serialized by claimGate): eviction waits for the old session's
+                // in-flight HLS write to complete before any third publisher can take over the same stream.
+                match previous with
+                | None -> result
+                | Some p ->
+                    try
+                        p.Evict()
+                        result
+                    with _ ->
+                        lock gate (fun () -> releaseLocked sessionId)
+                        reraise ())
 
     member _.MarkLive(sessionId: int64) =
         lock gate (fun () ->

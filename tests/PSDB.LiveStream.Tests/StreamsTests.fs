@@ -9,6 +9,7 @@ open System.Net.Sockets
 open System.Threading
 open System.Threading.Channels
 open System.Threading.Tasks
+open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Logging.Abstractions
 open Xunit
 open Config
@@ -327,55 +328,156 @@ let ``session releases registry claim when HLS output initialization fails`` () 
                 File.Delete(blockingFile)
     }
 
+let private waitUntilBlocked (t: Thread) (timeout: TimeSpan) =
+    let sw = Diagnostics.Stopwatch.StartNew()
+
+    while (t.ThreadState &&& ThreadState.WaitSleepJoin) = enum 0 && sw.Elapsed < timeout do
+        Thread.Yield() |> ignore
+
+    (t.ThreadState &&& ThreadState.WaitSleepJoin) <> enum 0
+
+type private RecordingLogger() =
+    let entries = ConcurrentQueue<LogLevel * string>()
+
+    member _.Entries = entries.ToArray()
+
+    interface ILogger with
+        member _.BeginScope<'TState when 'TState: not null>(_state: 'TState) : IDisposable =
+            { new IDisposable with
+                member _.Dispose() = () }
+
+        member _.IsEnabled(_level: LogLevel) = true
+
+        member _.Log<'TState>(level: LogLevel, _eventId: EventId, state: 'TState, ex: exn, formatter: Func<'TState, exn, string>) =
+            entries.Enqueue(level, formatter.Invoke(state, ex))
+
+[<Fact>]
+let ``evicted publisher cannot reclaim or strand the registry`` () =
+    let registry = StreamRegistry()
+    use aEvictStarted = new ManualResetEventSlim(false)
+    use allowAEvictToFinish = new ManualResetEventSlim(false)
+    use aReadyToReclaim = new ManualResetEventSlim(false)
+    let mutable aEvicted = false
+    let mutable bEvicted = false
+    let mutable resultB = Unchecked.defaultof<ClaimResult>
+    let mutable resultA = Unchecked.defaultof<ClaimResult>
+
+    let canClaimA () = not (Volatile.Read(&aEvicted))
+
+    Assert.Equal(
+        Claimed,
+        registry.Claim(
+            1L,
+            "/live/a",
+            (fun () ->
+                Volatile.Write(&aEvicted, true)
+                aEvictStarted.Set()
+                allowAEvictToFinish.Wait()),
+            canClaimA
+        )
+    )
+
+    let threadB =
+        Thread(fun () ->
+            resultB <- registry.Claim(2L, "/live/a", fun () -> Volatile.Write(&bEvicted, true)))
+
+    threadB.Start()
+    Assert.True(aEvictStarted.Wait(TimeSpan.FromSeconds 5.0))
+
+    // Evicted publisher A attempts to reclaim while B still holds the claim mutex.
+    let threadA =
+        Thread(fun () ->
+            aReadyToReclaim.Set()
+            resultA <- registry.Claim(1L, "/live/a", ignore, canClaimA))
+
+    threadA.Start()
+    Assert.True(aReadyToReclaim.Wait(TimeSpan.FromSeconds 5.0))
+    Assert.True(waitUntilBlocked threadA (TimeSpan.FromSeconds 5.0))
+
+    allowAEvictToFinish.Set()
+    Assert.True(threadB.Join(TimeSpan.FromSeconds 5.0))
+    Assert.True(threadA.Join(TimeSpan.FromSeconds 5.0))
+
+    Assert.Equal(TookOver, resultB)
+    Assert.Equal(Cancelled, resultA)
+    Assert.False(Volatile.Read(&bEvicted))
+    Assert.Equal(Some "/live/a", registry.CurrentPath)
+
+    // Releasing B cleanly frees the registry (not stranded by A).
+    registry.Release 2L
+    Assert.Equal(None, registry.CurrentPath)
+    Assert.Equal(Claimed, registry.Claim(3L, "/live/other", ignore))
+
 [<Fact>]
 let ``concurrent three-publisher takeover waits for prior eviction before allowing third publisher`` () =
-    task {
-        let registry = StreamRegistry()
-        use aEvictStarted = new ManualResetEventSlim(false)
-        use allowAEvictToFinish = new ManualResetEventSlim(false)
-        let mutable aEvictFinished = false
-        let mutable aFinishedBeforeBEvicted = false
+    let registry = StreamRegistry()
+    use aEvictStarted = new ManualResetEventSlim(false)
+    use allowAEvictToFinish = new ManualResetEventSlim(false)
+    use cReadyToClaim = new ManualResetEventSlim(false)
+    let mutable aEvictFinished = false
+    let mutable cEnteredClaimGate = false
+    let mutable aFinishedBeforeCEntered = false
+    let mutable aFinishedBeforeBEvicted = false
+    let mutable resultB = Unchecked.defaultof<ClaimResult>
+    let mutable resultC = Unchecked.defaultof<ClaimResult>
 
-        Assert.Equal(
-            Claimed,
-            registry.Claim(
-                1L,
-                "/live/a",
-                fun () ->
-                    aEvictStarted.Set()
-                    allowAEvictToFinish.Wait()
-                    Volatile.Write(&aEvictFinished, true)
-            )
+    Assert.Equal(
+        Claimed,
+        registry.Claim(
+            1L,
+            "/live/a",
+            fun () ->
+                aEvictStarted.Set()
+                allowAEvictToFinish.Wait()
+                Volatile.Write(&aEvictFinished, true)
         )
+    )
 
-        let claimB =
-            Task.Run(fun () ->
+    let threadB =
+        Thread(fun () ->
+            resultB <-
                 registry.Claim(
                     2L,
                     "/live/a",
                     fun () -> aFinishedBeforeBEvicted <- Volatile.Read(&aEvictFinished)
                 ))
 
-        Assert.True(aEvictStarted.Wait(TimeSpan.FromSeconds 5.0))
+    threadB.Start()
+    Assert.True(aEvictStarted.Wait(TimeSpan.FromSeconds 5.0))
 
-        // Third publisher attempts to take over while B is still waiting for A's eviction.
-        let claimC = Task.Run(fun () -> registry.Claim(3L, "/live/a", ignore))
+    // Third publisher attempts to take over while B is still waiting for A's eviction.
+    let threadC =
+        Thread(fun () ->
+            cReadyToClaim.Set()
 
-        // C must remain blocked on the claim mutex while A's eviction has not completed.
-        let! finishedEarly = Task.WhenAny(claimC, Task.Delay(50))
-        Assert.False(obj.ReferenceEquals(finishedEarly, claimC))
-        Assert.False(Volatile.Read(&aEvictFinished))
+            resultC <-
+                registry.Claim(
+                    3L,
+                    "/live/a",
+                    ignore,
+                    canClaim = fun () ->
+                        aFinishedBeforeCEntered <- Volatile.Read(&aEvictFinished)
+                        Volatile.Write(&cEnteredClaimGate, true)
+                        true
+                ))
 
-        allowAEvictToFinish.Set()
+    threadC.Start()
+    Assert.True(cReadyToClaim.Wait(TimeSpan.FromSeconds 5.0))
+    // Deterministically verify C is blocked on the claim mutex while A's eviction has not completed.
+    Assert.True(waitUntilBlocked threadC (TimeSpan.FromSeconds 5.0))
+    Assert.False(Volatile.Read(&cEnteredClaimGate))
+    Assert.False(Volatile.Read(&aEvictFinished))
 
-        let! resultB = claimB.WaitAsync(TimeSpan.FromSeconds 5.0)
-        let! resultC = claimC.WaitAsync(TimeSpan.FromSeconds 5.0)
+    allowAEvictToFinish.Set()
 
-        Assert.Equal(TookOver, resultB)
-        Assert.Equal(TookOver, resultC)
-        Assert.True(aFinishedBeforeBEvicted)
-        Assert.Equal(Some "/live/a", registry.CurrentPath)
-    }
+    Assert.True(threadB.Join(TimeSpan.FromSeconds 5.0))
+    Assert.True(threadC.Join(TimeSpan.FromSeconds 5.0))
+
+    Assert.Equal(TookOver, resultB)
+    Assert.Equal(TookOver, resultC)
+    Assert.True(aFinishedBeforeCEntered)
+    Assert.True(aFinishedBeforeBEvicted)
+    Assert.Equal(Some "/live/a", registry.CurrentPath)
 
 [<Fact>]
 let ``takeover rolls back successor claim if previous session eviction throws`` () =
@@ -404,7 +506,7 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
             try
                 let port = (listener.LocalEndpoint :?> IPEndPoint).Port
 
-                let connectAndPublish () =
+                let acceptPair () =
                     task {
                         let acceptTask = listener.AcceptSocketAsync()
                         let client = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp)
@@ -413,7 +515,16 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
                         return client, serverSocket
                     }
 
-                let sendPublish (client: Socket) =
+                let sendCommand (writer: ChunkWriter) streamId values =
+                    writer.Write(
+                        Messages.ChunkStreamId.Command,
+                        { Timestamp = 0u
+                          TypeId = MessageType.CommandAmf0
+                          StreamId = streamId
+                          Payload = encode values }
+                    )
+
+                let connectAndCreateStream (client: Socket) =
                     task {
                         let stream = new NetworkStream(client, false)
                         let c0c1 = Array.zeroCreate<byte> (1 + Handshake.PacketSize)
@@ -425,32 +536,38 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
                         do! stream.WriteAsync(s0s1s2.AsMemory(1, Handshake.PacketSize))
 
                         let writer = ChunkWriter(stream)
-
-                        let sendCommand streamId values =
-                            writer.Write(
-                                Messages.ChunkStreamId.Command,
-                                { Timestamp = 0u
-                                  TypeId = MessageType.CommandAmf0
-                                  StreamId = streamId
-                                  Payload = encode values }
-                            )
-
-                        sendCommand 0 [ String "connect"; Number 1.0; Object [ "app", String "live" ] ]
-                        sendCommand 0 [ String "createStream"; Number 2.0; Null ]
-                        sendCommand 1 [ String "publish"; Number 3.0; Null; String "demo?password=secret"; String "live" ]
+                        sendCommand writer 0 [ String "connect"; Number 1.0; Object [ "app", String "live" ] ]
+                        sendCommand writer 0 [ String "createStream"; Number 2.0; Null ]
                         do! writer.FlushAsync(CancellationToken.None)
-                        return stream
+
+                        // Wait until the server has processed connect/createStream and replied,
+                        // so the session is in Connected state ready for publish.
+                        let drainBuf = Array.zeroCreate<byte> 1024
+                        let! _ = stream.ReadAsync(drainBuf.AsMemory())
+                        return stream, writer
                     }
 
-                for i in 1..8 do
+                let sendPublish (writer: ChunkWriter) =
+                    task {
+                        sendCommand writer 1 [ String "publish"; Number 3.0; Null; String "demo?password=secret"; String "live" ]
+                        do! writer.FlushAsync(CancellationToken.None)
+                    }
+
+                let mutable takeoversObserved = 0
+
+                for i in 1..6 do
                     let registry = StreamRegistry()
                     let outputs = HlsOutputs(root, TimeSpan.FromSeconds 5.0, NullLogger.Instance)
                     let options = defaultSessionOptions "secret"
+                    let log1 = RecordingLogger()
+                    let log2 = RecordingLogger()
 
-                    let! client1, server1 = connectAndPublish ()
-                    let session1 = RtmpSession(int64 (i * 2 - 1), server1, options, registry, outputs, NullLogger.Instance)
+                    let! client1, server1 = acceptPair ()
+                    let session1 = RtmpSession(int64 (i * 2 - 1), server1, options, registry, outputs, log1)
                     let run1 = session1.RunAsync(CancellationToken.None)
-                    use! _stream1 = sendPublish client1
+                    let! stream1, writer1 = connectAndCreateStream client1
+                    use _s1 = stream1
+                    do! sendPublish writer1
 
                     // Wait until session 1 has claimed /live/demo.
                     let sw = Diagnostics.Stopwatch.StartNew()
@@ -459,21 +576,31 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
 
                     Assert.Equal(Some "/live/demo", registry.CurrentPath)
 
-                    let! client2, server2 = connectAndPublish ()
-                    let session2 = RtmpSession(int64 (i * 2), server2, options, registry, outputs, NullLogger.Instance)
+                    // Prepare session 2 through handshake + connect + createStream BEFORE racing publish vs disconnect.
+                    let! client2, server2 = acceptPair ()
+                    let session2 = RtmpSession(int64 (i * 2), server2, options, registry, outputs, log2)
                     let run2 = session2.RunAsync(CancellationToken.None)
+                    let! stream2, writer2 = connectAndCreateStream client2
+                    use _s2 = stream2
 
-                    // Race session 1 disconnecting (disposing abort) against session 2 taking over.
-                    client1.Dispose()
-                    use! _stream2 = sendPublish client2
+                    // Trigger takeover from session 2 while session 1 is still active, and concurrently close client 1.
+                    do! sendPublish writer2
+                    let disconnect1 = Task.Run(fun () -> client1.Dispose())
 
+                    do! disconnect1.WaitAsync(TimeSpan.FromSeconds 5.0)
                     do! run1.WaitAsync(TimeSpan.FromSeconds 5.0)
 
-                    // Session 2 should cleanly hold the stream, and closing it must release the registry.
+                    // Wait until session 2 logs either takeover or publishing, then verify takeover occurred with zero errors.
                     let sw2 = Diagnostics.Stopwatch.StartNew()
-                    while registry.CurrentPath <> Some "/live/demo" && sw2.Elapsed < TimeSpan.FromSeconds 2.0 do
+                    while not (log2.Entries |> Array.exists (fun (_, m) -> m.Contains("publishing /live/demo")))
+                          && sw2.Elapsed < TimeSpan.FromSeconds 2.0 do
                         do! Task.Delay(5)
 
+                    if log2.Entries |> Array.exists (fun (_, m) -> m.Contains("took over /live/demo")) then
+                        takeoversObserved <- takeoversObserved + 1
+
+                    Assert.DoesNotContain(log1.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
+                    Assert.DoesNotContain(log2.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
                     Assert.Equal(Some "/live/demo", registry.CurrentPath)
 
                     client2.Dispose()
@@ -481,6 +608,8 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
 
                     Assert.Equal(None, registry.CurrentPath)
                     Assert.Equal(Claimed, registry.Claim(999L, "/live/other", ignore))
+
+                Assert.True(takeoversObserved > 0, "Expected at least one actual takeover while session 1 was disconnecting")
             finally
                 listener.Stop()
         finally
