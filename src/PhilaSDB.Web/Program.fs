@@ -54,11 +54,11 @@ let main args =
     |> ignore
 
     builder.Services.Configure<BrotliCompressionProviderOptions>(fun (options: BrotliCompressionProviderOptions) ->
-        options.Level <- CompressionLevel.Fastest)
+        options.Level <- CompressionLevel.Optimal)
     |> ignore
 
     builder.Services.Configure<GzipCompressionProviderOptions>(fun (options: GzipCompressionProviderOptions) ->
-        options.Level <- CompressionLevel.Fastest)
+        options.Level <- CompressionLevel.Optimal)
     |> ignore
 
     builder.Services.AddRouting() |> ignore
