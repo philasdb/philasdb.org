@@ -336,7 +336,7 @@ let private waitUntilBlocked (t: Thread) (timeout: TimeSpan) =
 
     (t.ThreadState &&& ThreadState.WaitSleepJoin) <> enum 0
 
-type private RecordingLogger() =
+type private RecordingLogger(?onLog: LogLevel -> string -> unit) =
     let entries = ConcurrentQueue<LogLevel * string>()
 
     member _.Entries = entries.ToArray()
@@ -349,7 +349,9 @@ type private RecordingLogger() =
         member _.IsEnabled(_level: LogLevel) = true
 
         member _.Log<'TState>(level: LogLevel, _eventId: EventId, state: 'TState, ex: exn, formatter: Func<'TState, exn, string>) =
-            entries.Enqueue(level, formatter.Invoke(state, ex))
+            let message = formatter.Invoke(state, ex)
+            entries.Enqueue(level, message)
+            onLog |> Option.iter (fun cb -> cb level message)
 
 [<Fact>]
 let ``evicted publisher cannot reclaim or strand the registry`` () =
@@ -553,63 +555,72 @@ let ``disconnect racing with takeover does not throw or strand registry claim`` 
                         do! writer.FlushAsync(CancellationToken.None)
                     }
 
-                let mutable takeoversObserved = 0
+                let registry = StreamRegistry()
+                let outputs = HlsOutputs(root, TimeSpan.FromSeconds 5.0, NullLogger.Instance)
+                let options = defaultSessionOptions "secret"
 
-                for i in 1..6 do
-                    let registry = StreamRegistry()
-                    let outputs = HlsOutputs(root, TimeSpan.FromSeconds 5.0, NullLogger.Instance)
-                    let options = defaultSessionOptions "secret"
-                    let log1 = RecordingLogger()
-                    let log2 = RecordingLogger()
+                use session1Publishing = new ManualResetEventSlim(false)
+                use session1Disconnecting = new ManualResetEventSlim(false)
+                use allowSession1Finally = new ManualResetEventSlim(false)
+                use session2TookOver = new ManualResetEventSlim(false)
+                use session2Publishing = new ManualResetEventSlim(false)
 
-                    let! client1, server1 = acceptPair ()
-                    let session1 = RtmpSession(int64 (i * 2 - 1), server1, options, registry, outputs, log1)
-                    let run1 = session1.RunAsync(CancellationToken.None)
-                    let! stream1, writer1 = connectAndCreateStream client1
-                    use _s1 = stream1
-                    do! sendPublish writer1
+                let log1 =
+                    RecordingLogger(fun _ msg ->
+                        if msg.Contains("publishing /live/demo") then
+                            session1Publishing.Set()
+                        elif msg.Contains("disconnected") then
+                            session1Disconnecting.Set()
+                            allowSession1Finally.Wait(TimeSpan.FromSeconds 5.0) |> ignore)
 
-                    // Wait until session 1 has claimed /live/demo.
-                    let sw = Diagnostics.Stopwatch.StartNew()
-                    while registry.CurrentPath <> Some "/live/demo" && sw.Elapsed < TimeSpan.FromSeconds 2.0 do
-                        do! Task.Delay(5)
+                let log2 =
+                    RecordingLogger(fun _ msg ->
+                        if msg.Contains("took over /live/demo") then
+                            session2TookOver.Set()
+                            allowSession1Finally.Set()
+                        elif msg.Contains("publishing /live/demo") then
+                            session2Publishing.Set())
 
-                    Assert.Equal(Some "/live/demo", registry.CurrentPath)
+                let! client1, server1 = acceptPair ()
+                let session1 = RtmpSession(1L, server1, options, registry, outputs, log1)
+                let run1 = session1.RunAsync(CancellationToken.None)
+                let! stream1, writer1 = connectAndCreateStream client1
+                use _s1 = stream1
+                do! sendPublish writer1
 
-                    // Prepare session 2 through handshake + connect + createStream BEFORE racing publish vs disconnect.
-                    let! client2, server2 = acceptPair ()
-                    let session2 = RtmpSession(int64 (i * 2), server2, options, registry, outputs, log2)
-                    let run2 = session2.RunAsync(CancellationToken.None)
-                    let! stream2, writer2 = connectAndCreateStream client2
-                    use _s2 = stream2
+                Assert.True(session1Publishing.Wait(TimeSpan.FromSeconds 5.0))
+                Assert.Equal(Some "/live/demo", registry.CurrentPath)
 
-                    // Trigger takeover from session 2 while session 1 is still active, and concurrently close client 1.
-                    do! sendPublish writer2
-                    let disconnect1 = Task.Run(fun () -> client1.Dispose())
+                // Prepare session 2 through handshake + connect + createStream BEFORE triggering disconnect/takeover.
+                let! client2, server2 = acceptPair ()
+                let session2 = RtmpSession(2L, server2, options, registry, outputs, log2)
+                let run2 = session2.RunAsync(CancellationToken.None)
+                let! stream2, writer2 = connectAndCreateStream client2
+                use _s2 = stream2
 
-                    do! disconnect1.WaitAsync(TimeSpan.FromSeconds 5.0)
-                    do! run1.WaitAsync(TimeSpan.FromSeconds 5.0)
+                // Disconnect client 1 and pause session 1 right before finally cleanup (while still registered).
+                client1.Dispose()
+                Assert.True(session1Disconnecting.Wait(TimeSpan.FromSeconds 5.0))
 
-                    // Wait until session 2 logs either takeover or publishing, then verify takeover occurred with zero errors.
-                    let sw2 = Diagnostics.Stopwatch.StartNew()
-                    while not (log2.Entries |> Array.exists (fun (_, m) -> m.Contains("publishing /live/demo")))
-                          && sw2.Elapsed < TimeSpan.FromSeconds 2.0 do
-                        do! Task.Delay(5)
+                // Now trigger session 2's publish: takeover is guaranteed to run against the disconnecting session 1,
+                // and session 1's finally (stopPublishing + abort.Dispose) is released once takeover occurs.
+                do! sendPublish writer2
 
-                    if log2.Entries |> Array.exists (fun (_, m) -> m.Contains("took over /live/demo")) then
-                        takeoversObserved <- takeoversObserved + 1
+                Assert.True(session2TookOver.Wait(TimeSpan.FromSeconds 5.0))
+                Assert.True(session2Publishing.Wait(TimeSpan.FromSeconds 5.0))
+                do! run1.WaitAsync(TimeSpan.FromSeconds 5.0)
 
-                    Assert.DoesNotContain(log1.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
-                    Assert.DoesNotContain(log2.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
-                    Assert.Equal(Some "/live/demo", registry.CurrentPath)
+                Assert.Equal(Some "/live/demo", registry.CurrentPath)
 
-                    client2.Dispose()
-                    do! run2.WaitAsync(TimeSpan.FromSeconds 5.0)
+                client2.Dispose()
+                do! run2.WaitAsync(TimeSpan.FromSeconds 5.0)
 
-                    Assert.Equal(None, registry.CurrentPath)
-                    Assert.Equal(Claimed, registry.Claim(999L, "/live/other", ignore))
-
-                Assert.True(takeoversObserved > 0, "Expected at least one actual takeover while session 1 was disconnecting")
+                // Assert zero errors after both sessions have completely shut down.
+                Assert.DoesNotContain(log1.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
+                Assert.DoesNotContain(log2.Entries, fun (lvl, _) -> lvl >= LogLevel.Error)
+                Assert.Contains(log2.Entries, fun (_, m) -> m.Contains("took over /live/demo"))
+                Assert.Equal(None, registry.CurrentPath)
+                Assert.Equal(Claimed, registry.Claim(999L, "/live/other", ignore))
             finally
                 listener.Stop()
         finally
