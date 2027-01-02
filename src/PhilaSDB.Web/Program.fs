@@ -1,6 +1,8 @@
 open System
 open System.IO
+open System.IO.Compression
 open Microsoft.AspNetCore.Builder
+open Microsoft.AspNetCore.ResponseCompression
 open Microsoft.Extensions.Configuration
 open Microsoft.Extensions.DependencyInjection
 open Microsoft.Extensions.Hosting
@@ -42,6 +44,23 @@ let main args =
     let dataDir = Path.Combine(AppContext.BaseDirectory, "Data")
     let osisPath = Path.Combine(dataDir, "eng-kjv.osis.xml")
 
+    builder.Services.AddResponseCompression(fun options ->
+        options.EnableForHttps <- true
+        options.Providers.Add<BrotliCompressionProvider>()
+        options.Providers.Add<GzipCompressionProvider>()
+        options.MimeTypes <-
+            ResponseCompressionDefaults.MimeTypes
+            |> Seq.filter (fun m -> not (m.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase))))
+    |> ignore
+
+    builder.Services.Configure<BrotliCompressionProviderOptions>(fun (options: BrotliCompressionProviderOptions) ->
+        options.Level <- CompressionLevel.Fastest)
+    |> ignore
+
+    builder.Services.Configure<GzipCompressionProviderOptions>(fun (options: GzipCompressionProviderOptions) ->
+        options.Level <- CompressionLevel.Fastest)
+    |> ignore
+
     builder.Services.AddRouting() |> ignore
     builder.Services.AddOxpecker() |> ignore
     builder.Services.AddHttpClient("YouTube") |> ignore
@@ -53,7 +72,13 @@ let main args =
         BulletinStore(dataDir, sp.GetRequiredService<ILogger<BulletinStore>>()))
     |> ignore
 
-    builder.Services.AddSingleton<SermonService>() |> ignore
+    builder.Services.AddSingleton<SermonService>(fun sp ->
+        SermonService(
+            sp.GetRequiredService<System.Net.Http.IHttpClientFactory>(),
+            sp.GetRequiredService<WebsiteConfig>(),
+            sp.GetRequiredService<ILogger<SermonService>>()
+        ))
+    |> ignore
     builder.Services.AddSingleton<LivestreamStateService>() |> ignore
     builder.Services.AddHostedService<LivestreamStartupSyncService>() |> ignore
 
@@ -77,7 +102,19 @@ let main args =
                 route "/healthz" Handlers.healthzHandler ]
           POST [ route "/internal/livestream" Handlers.internalLivestreamWebhookHandler ] ]
 
-    app.UseStaticFiles() |> ignore
+    let staticFileOptions = StaticFileOptions()
+
+    staticFileOptions.OnPrepareResponse <-
+        fun ctx ->
+            let headers = ctx.Context.Response.Headers
+
+            if ctx.Context.Request.Query.ContainsKey("v") then
+                headers.CacheControl <- "public, max-age=31536000, immutable"
+            else
+                headers.CacheControl <- "public, max-age=604800"
+
+    app.UseResponseCompression() |> ignore
+    app.UseStaticFiles(staticFileOptions) |> ignore
     app.UseRouting() |> ignore
     app.UseOxpecker(endpoints) |> ignore
 

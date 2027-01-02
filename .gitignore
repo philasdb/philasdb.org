@@ -59,6 +59,7 @@ project.json
 ## App runtime data
 .data/
 hls-output/
+**/data/remote.db*
 
 ## Rider
 *.sln.iml

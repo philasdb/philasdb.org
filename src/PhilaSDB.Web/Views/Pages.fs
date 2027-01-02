@@ -30,6 +30,8 @@ let homePage (status: LivestreamStatus) =
                     img(
                         src = "/images/cover_image.webp",
                         alt = "Philadelphia Seventh Day Baptist Church",
+                        width = 925,
+                        height = 520,
                         style = "width: 100%; height: 100%; object-fit: cover;",
                         loading = "eager"
                     )
@@ -53,13 +55,14 @@ let homePage (status: LivestreamStatus) =
                 div (class' = "pastor-info") {
                     div (class' = "pastor-bio") {
                         blockquote () {
-                            img (
+                            img(
                                 src = "/images/pastor.webp",
                                 alt = "Pastor",
                                 width = 180,
                                 height = 180,
                                 loading = "lazy"
                             )
+                                .attr("decoding", "async")
 
                             p () {
                                 i () {
@@ -144,14 +147,53 @@ let homePage (status: LivestreamStatus) =
                     div () { a (href = "mailto:philasdb@gmail.com") { "philasdb@gmail.com" } }
                 }
 
-                iframe(
-                    title = "Philadelphia Seventh Day Baptist Church Location",
-                    style = "width: 100%; height: 450px; border: 0;",
-                    loading = "lazy",
-                    src =
-                        "https://www.google.com/maps/embed/v1/place?q=place_id:ChIJx2YWY5W5xokRrhQ-T3jbglk&key=AIzaSyCmUq3PwmL4LFtfQABxKIbAl-4yxgn4J8M"
-                )
-                    .attr("allowfullscreen", "")
+                div (id = "location-map", class' = "map-facade") {
+                    div (class' = "map-facade-card") {
+                        raw
+                            """<svg class="map-facade-pin" viewBox="0 0 24 24" width="36" height="36" fill="currentColor" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>"""
+
+                        p (class' = "map-facade-title") {
+                            strong () { "Philadelphia Seventh Day Baptist Church" }
+                        }
+
+                        p (class' = "map-facade-address") { "6841 Ardleigh St, Philadelphia, PA 19119" }
+
+                        div (class' = "map-facade-actions") {
+                            button (type' = "button", id = "load-map-btn") { "Load Interactive Map" }
+
+                            a(
+                                href = "https://www.google.com/maps/place/?q=place_id:ChIJx2YWY5W5xokRrhQ-T3jbglk",
+                                target = "_blank",
+                                rel = "noopener noreferrer",
+                                class' = "secondary outline"
+                            )
+                                .attr("role", "button") {
+                                "Open in Google Maps"
+                            }
+                        }
+                    }
+                }
+
+                script () {
+                    raw
+                        """
+(function () {
+  var btn = document.getElementById("load-map-btn");
+  var container = document.getElementById("location-map");
+  if (!btn || !container) return;
+  btn.addEventListener("click", function () {
+    var iframe = document.createElement("iframe");
+    iframe.title = "Philadelphia Seventh Day Baptist Church Location";
+    iframe.style.cssText = "width: 100%; height: 450px; border: 0; display: block;";
+    iframe.allowFullscreen = true;
+    iframe.referrerPolicy = "no-referrer-when-downgrade";
+    iframe.src = "https://www.google.com/maps/embed/v1/place?q=place_id:ChIJx2YWY5W5xokRrhQ-T3jbglk&key=AIzaSyCmUq3PwmL4LFtfQABxKIbAl-4yxgn4J8M";
+    container.replaceChildren(iframe);
+    container.classList.add("map-facade-loaded");
+  });
+})();
+"""
+                }
             }
         }
 
@@ -263,7 +305,7 @@ let givingPage (status: LivestreamStatus) =
                     }
 
                     a (href = "https://cash.app/$philasdb", target = "_blank", rel = "noopener noreferrer") {
-                        img (
+                        img(
                             src = "/images/cashapp.webp",
                             width = 256,
                             height = 256,
@@ -272,6 +314,7 @@ let givingPage (status: LivestreamStatus) =
                             alt = "Cash App QR code",
                             loading = "lazy"
                         )
+                            .attr("decoding", "async")
                     }
                 }
 
@@ -341,12 +384,15 @@ let sermonsPage (status: LivestreamStatus) (result: SermonResult) =
                             style =
                                 "text-decoration: none; color: inherit; border: 1px solid #eee; border-radius: 8px; overflow: hidden; background: #fff;"
                         ) {
-                            img (
+                            img(
                                 src = item.ThumbnailUrl,
                                 alt = item.Title,
+                                width = 480,
+                                height = 360,
                                 loading = "lazy",
                                 style = "width: 100%; height: auto; display: block;"
                             )
+                                .attr("decoding", "async")
 
                             div (style = "padding: 1rem;") {
                                 h3 (style = "margin: 0 0 0.5rem 0; font-size: 1.1rem;") { item.Title }
@@ -704,7 +750,14 @@ body { font-family: 'Arial', sans-serif; padding: 1rem; max-width: 800px; margin
                     p (class' = "cashapp-title") { "Pay with Cash App" }
 
                     div (class' = "cashapp-qr") {
-                        img (src = "/images/cashapp.webp", alt = "Cash App Payment")
+                        img(
+                            src = "/images/cashapp.webp",
+                            alt = "Cash App Payment",
+                            width = 288,
+                            height = 288,
+                            loading = "lazy"
+                        )
+                            .attr("decoding", "async")
                     }
                 }
             }

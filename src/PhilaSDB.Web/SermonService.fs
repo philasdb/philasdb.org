@@ -14,11 +14,18 @@ type SermonResult =
     { Sermons: SermonItem list
       ErrorMessage: string option }
 
-type SermonService(httpClientFactory: IHttpClientFactory, config: WebsiteConfig, logger: ILogger<SermonService>) =
+type SermonService
+    (
+        httpClientFactory: IHttpClientFactory,
+        config: WebsiteConfig,
+        logger: ILogger<SermonService>,
+        cacheTtl: TimeSpan,
+        failureBackoff: TimeSpan
+    ) =
     let cacheLock = new SemaphoreSlim(1, 1)
-    let cacheTtl = TimeSpan.FromMinutes(20.0)
     let mutable cachedSermons: SermonItem list option = None
     let mutable cachedAt: DateTimeOffset = DateTimeOffset.MinValue
+    let mutable retryAfter: DateTimeOffset = DateTimeOffset.MinValue
 
     let parseSearchItems (json: string) : SermonItem list =
         use doc = JsonDocument.Parse(json)
@@ -103,13 +110,26 @@ type SermonService(httpClientFactory: IHttpClientFactory, config: WebsiteConfig,
                 |> Seq.toList
         }
 
+    new(httpClientFactory: IHttpClientFactory, config: WebsiteConfig, logger: ILogger<SermonService>) =
+        SermonService(httpClientFactory, config, logger, TimeSpan.FromMinutes(20.0), TimeSpan.FromMinutes(2.0))
+
     member _.GetSermonsAsync(ct: CancellationToken) : Task<SermonResult> =
+        let fallbackResult () =
+            match cachedSermons with
+            | Some (_ :: _ as stale) -> { Sermons = stale; ErrorMessage = None }
+            | Some []
+            | None ->
+                { Sermons = []
+                  ErrorMessage = Some "Unable to load sermons right now. Please visit our YouTube channel." }
+
         task {
             let now = DateTimeOffset.UtcNow
 
             match cachedSermons with
             | Some sermons when (now - cachedAt) < cacheTtl ->
                 return { Sermons = sermons; ErrorMessage = None }
+            | _ when now < retryAfter ->
+                return fallbackResult ()
             | _ ->
                 if String.IsNullOrWhiteSpace(config.YouTubeApiKey) then
                     logger.LogWarning("YOUTUBE_API_KEY is not configured; returning empty sermons list.")
@@ -124,22 +144,24 @@ type SermonService(httpClientFactory: IHttpClientFactory, config: WebsiteConfig,
                         match cachedSermons with
                         | Some sermons when (now2 - cachedAt) < cacheTtl ->
                             return { Sermons = sermons; ErrorMessage = None }
+                        | _ when now2 < retryAfter ->
+                            return fallbackResult ()
                         | _ ->
                             try
                                 let! fresh = fetchFromYouTubeAsync ct
                                 cachedSermons <- Some fresh
                                 cachedAt <- DateTimeOffset.UtcNow
+                                retryAfter <- DateTimeOffset.MinValue
                                 return { Sermons = fresh; ErrorMessage = None }
-                            with ex ->
-                                logger.LogError(ex, "Failed to fetch sermons from YouTube API")
+                            with ex when not (ex :? OperationCanceledException && ct.IsCancellationRequested) ->
+                                retryAfter <- DateTimeOffset.UtcNow + failureBackoff
+                                logger.LogError(
+                                    ex,
+                                    "Failed to fetch sermons from YouTube API; backing off for {Minutes} minutes",
+                                    failureBackoff.TotalMinutes
+                                )
 
-                                match cachedSermons with
-                                | Some stale ->
-                                    return { Sermons = stale; ErrorMessage = None }
-                                | None ->
-                                    return
-                                        { Sermons = []
-                                          ErrorMessage = Some "Unable to load sermons right now. Please visit our YouTube channel." }
+                                return fallbackResult ()
                     finally
                         cacheLock.Release() |> ignore
         }

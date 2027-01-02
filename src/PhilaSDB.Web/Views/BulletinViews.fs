@@ -294,7 +294,7 @@ let standaloneBulletinPage (bibleBaseUrl: string) (bible: OsisBibleStore) (store
             meta (charset = "UTF-8")
             meta (name = "viewport", content = "width=device-width, initial-scale=1.0")
             link (rel = "icon", type' = "image/x-icon", href = "/favicon.ico")
-            link (rel = "stylesheet", href = "/css/bulletin.css")
+            link (rel = "stylesheet", href = "/css/bulletin.css?v=1")
             let formattedDate = formatDateStr bulletin.Date "MMMM dd, yyyy"
             title () { $"Philadelphia Seventh Day Baptist Church | Bulletin | {formattedDate}" }
         }
@@ -346,7 +346,7 @@ let latestBulletinPage
         "Philadelphia Seventh Day Baptist Church"
         status
         false
-        [ link (rel = "stylesheet", href = "/css/bulletin.css") :> HtmlElement ]
+        [ link (rel = "stylesheet", href = "/css/bulletin.css?v=1") :> HtmlElement ]
         content
 
 let bulletinArchivePage (status: LivestreamStatus) (bulletins: Bulletin list) =

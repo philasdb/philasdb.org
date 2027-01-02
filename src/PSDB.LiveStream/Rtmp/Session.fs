@@ -51,6 +51,7 @@ type private Publication =
     { App: string
       Stream: string
       StreamId: int
+      Output: PreparedOutput
       Hls: HlsWriter }
 
     member p.Path = $"/{p.App}/{p.Stream}"
@@ -108,15 +109,17 @@ type RtmpSession
     let abort = new CancellationTokenSource()
     let outputGate = obj ()
     let mutable evicted = false
+    let mutable abortDisposed = false
     let mutable output: HlsWriter option = None
 
     /// Called from the session taking over. After it returns, this session never touches the stream output.
     let evict () =
         lock outputGate (fun () ->
             evicted <- true
-            output |> Option.iter _.Abandon())
+            output |> Option.iter _.Abandon()
 
-        abort.Cancel()
+            if not abortDisposed then
+                abort.Cancel())
 
     let send chunkStreamId message = writer.Write(chunkStreamId, message)
 
@@ -131,14 +134,16 @@ type RtmpSession
             phaseStarted <- Stopwatch.GetTimestamp()
 
             // An evicted session's output now belongs to its successor: leave it alone.
-            if not evicted then
+            let wasEvicted = lock outputGate (fun () -> evicted)
+
+            if not wasEvicted then
                 try
                     publication.Hls.Finish()
                 with ex ->
                     logger.LogError(ex, "Session {Session}: failed to finish HLS output", id)
 
                 registry.Release id
-                outputs.ScheduleCleanup publication.Hls.Directory
+                outputs.ScheduleCleanup publication.Output
                 logger.LogInformation("Session {Session}: stopped publishing {Path} ({Reason})", id, publication.Path, reason)
         | _ -> ()
 
@@ -176,33 +181,45 @@ type RtmpSession
     /// Prepares the stream output and tells the client publishing has started.
     let startPublishing (app: string) (stream: string) (streamId: int) =
         let path = $"/{app}/{stream}"
+        let mutable preparedOpt: PreparedOutput option = None
 
         let created =
-            lock outputGate (fun () ->
-                // A newer connection may already have taken the stream over.
-                if evicted then
-                    None
-                else
-                    let hls =
-                        HlsWriter(
-                            outputs.Prepare(app, stream),
-                            options.Hls,
-                            fun () ->
-                                registry.MarkLive id
-                                logger.LogInformation("Session {Session}: {Path} is live", id, path)
-                        )
+            try
+                lock outputGate (fun () ->
+                    // A newer connection may already have taken the stream over.
+                    if evicted then
+                        None
+                    else
+                        let prepared = outputs.Prepare(app, stream)
+                        preparedOpt <- Some prepared
 
-                    output <- Some hls
-                    Some hls)
+                        let hls =
+                            HlsWriter(
+                                prepared.Directory,
+                                options.Hls,
+                                fun () ->
+                                    registry.MarkLive id
+                                    logger.LogInformation("Session {Session}: {Path} is live", id, path)
+                            )
+
+                        output <- Some hls
+                        Some(prepared, hls))
+            with _ ->
+                registry.Release id
+                preparedOpt |> Option.iter outputs.ScheduleCleanup
+                reraise ()
 
         match created with
-        | None -> closeRequested <- true
-        | Some hls ->
+        | None ->
+            registry.Release id
+            closeRequested <- true
+        | Some(prepared, hls) ->
             state <-
                 Publishing
                     { App = app
                       Stream = stream
                       StreamId = streamId
+                      Output = prepared
                       Hls = hls }
 
             send Messages.ChunkStreamId.ProtocolControl (Messages.streamBegin streamId)
@@ -226,10 +243,14 @@ type RtmpSession
                 logger.LogWarning("Session {Session}: rejected publish to {Path} from {Remote}: wrong password", id, path, remote)
                 rejectPublish streamId "NetStream.Publish.Unauthorized" "Authorization failed."
             else
-                match registry.Claim(id, path, evict) with
+                let canClaim () =
+                    lock outputGate (fun () -> not evicted && not abortDisposed)
+
+                match registry.Claim(id, path, evict, canClaim) with
                 | Busy current ->
                     logger.LogWarning("Session {Session}: rejected publish to {Path}: {Current} is live", id, path, current)
                     rejectPublish streamId "NetStream.Publish.BadName" "Another stream is already being published."
+                | Cancelled -> closeRequested <- true
                 | TookOver ->
                     logger.LogInformation("Session {Session}: took over {Path} from a previous connection", id, path)
                     startPublishing app stream streamId
@@ -368,5 +389,8 @@ type RtmpSession
                 stopPublishing "connection closed"
                 input.Dispose()
                 network.Dispose()
-                abort.Dispose()
+
+                lock outputGate (fun () ->
+                    abortDisposed <- true
+                    abort.Dispose())
         }

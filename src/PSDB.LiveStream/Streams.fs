@@ -41,6 +41,8 @@ type ClaimResult =
     /// from); the previous session has been evicted.
     | TookOver
     | Busy of currentPath: string
+    /// The claimant became ineligible (for example, already evicted or cancelled) before the claim took effect.
+    | Cancelled
 
 type private Publisher =
     { SessionId: int64
@@ -56,11 +58,29 @@ type StreamSnapshot =
 /// Only one stream is published at a time. The website's "live" indicator follows that stream.
 type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
     let gate = obj ()
+    let claimGate = obj ()
     let instanceId = Guid.NewGuid().ToString("N")
     let mutable publisher: Publisher option = None
     let mutable live = false
     let mutable sequence = 0L
     let notify = defaultArg onLiveChanged ignore
+
+    let releaseLocked (sessionId: int64) =
+        match publisher with
+        | Some p when p.SessionId = sessionId ->
+            let wasLive = live
+            publisher <- None
+            live <- false
+
+            if wasLive then
+                sequence <- sequence + 1L
+
+                notify
+                    { IsLive = false
+                      StreamPath = None
+                      InstanceId = instanceId
+                      Sequence = sequence }
+        | _ -> ()
 
     member _.IsLive = lock gate (fun () -> live)
 
@@ -77,28 +97,43 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
     /// claimed replaces the old session: when an encoder's connection drops silently, the server can't tell
     /// until the idle timeout, and the encoder's reconnect would otherwise be refused until then.
     /// evict must stop the session from touching the stream's output before it returns.
-    member _.Claim(sessionId: int64, streamPath: string, evict: unit -> unit) =
-        let result, previous =
-            lock gate (fun () ->
-                let claim () =
-                    publisher <-
-                        Some
-                            { SessionId = sessionId
-                              Path = streamPath
-                              Evict = evict }
+    /// Optional canClaim is checked while holding the claim mutex before replacing any current publisher.
+    member _.Claim(sessionId: int64, streamPath: string, evict: unit -> unit, ?canClaim: unit -> bool) =
+        let isEligible = defaultArg canClaim (fun () -> true)
 
-                match publisher with
-                | None ->
-                    claim ()
-                    Claimed, None
-                | Some current when current.Path = streamPath ->
-                    claim ()
-                    TookOver, Some current
-                | Some current -> Busy current.Path, None)
+        lock claimGate (fun () ->
+            if not (isEligible ()) then
+                Cancelled
+            else
+                let result, previous =
+                    lock gate (fun () ->
+                        let claim () =
+                            publisher <-
+                                Some
+                                    { SessionId = sessionId
+                                      Path = streamPath
+                                      Evict = evict }
 
-        // Outside the lock: eviction waits for the old session's in-flight HLS write.
-        previous |> Option.iter (fun p -> p.Evict())
-        result
+                        match publisher with
+                        | None ->
+                            claim ()
+                            Claimed, None
+                        | Some current when current.Path = streamPath ->
+                            claim ()
+                            TookOver, Some current
+                        | Some current -> Busy current.Path, None)
+
+                // Outside the state lock (but serialized by claimGate): eviction waits for the old session's
+                // in-flight HLS write to complete before any third publisher can take over the same stream.
+                match previous with
+                | None -> result
+                | Some p ->
+                    try
+                        p.Evict()
+                        result
+                    with _ ->
+                        lock gate (fun () -> releaseLocked sessionId)
+                        reraise ())
 
     member _.MarkLive(sessionId: int64) =
         lock gate (fun () ->
@@ -114,60 +149,101 @@ type StreamRegistry(?onLiveChanged: StreamSnapshot -> unit) =
                       Sequence = sequence }
             | _ -> ())
 
-    member _.Release(sessionId: int64) =
-        lock gate (fun () ->
-            match publisher with
-            | Some p when p.SessionId = sessionId ->
-                let wasLive = live
-                publisher <- None
-                live <- false
+    member _.Release(sessionId: int64) = lock gate (fun () -> releaseLocked sessionId)
 
-                if wasLive then
-                    sequence <- sequence + 1L
-
-                    notify
-                        { IsLive = false
-                          StreamPath = None
-                          InstanceId = instanceId
-                          Sequence = sequence }
-            | _ -> ())
+type PreparedOutput =
+    { Directory: string
+      Generation: int64 }
 
 /// Owns the HLS output root: prepares a clean folder when a stream starts and deletes it a while after it ends.
 type HlsOutputs(root: string, cleanupDelay: TimeSpan, logger: ILogger) =
-    let pendingCleanups = ConcurrentDictionary<string, CancellationTokenSource>()
+    let gate = obj ()
+    let mutable nextGeneration = 0L
+    let activeGenerations = Dictionary<string, int64>(StringComparer.Ordinal)
+    let pendingCleanups = Dictionary<string, int64 * CancellationTokenSource>(StringComparer.Ordinal)
 
-    let cancelCleanup (directory: string) =
-        match pendingCleanups.TryRemove directory with
-        | true, cts -> cts.Cancel()
-        | _ -> ()
+    let cancelCleanupLocked (directory: string) =
+        match pendingCleanups.TryGetValue directory with
+        | true, (_, cts) ->
+            pendingCleanups.Remove directory |> ignore
+            cts.Cancel()
+        | false, _ -> ()
 
     member _.Root = root
 
-    /// Returns an empty directory for app/stream (both already validated by isValidName).
-    member _.Prepare(app: string, stream: string) =
-        let directory = Path.Combine(root, app, stream)
-        cancelCleanup directory
+    /// Returns an empty directory for app/stream (both already validated by isValidName) paired with a generation token.
+    member _.Prepare(app: string, stream: string) : PreparedOutput =
+        lock gate (fun () ->
+            let directory = Path.Combine(root, app, stream)
+            cancelCleanupLocked directory
 
-        if Directory.Exists directory then
-            Directory.Delete(directory, true)
+            if Directory.Exists directory then
+                Directory.Delete(directory, true)
 
-        Directory.CreateDirectory directory |> ignore
-        directory
+            Directory.CreateDirectory directory |> ignore
+            nextGeneration <- nextGeneration + 1L
+            let generation = nextGeneration
+            activeGenerations[directory] <- generation
 
-    member _.ScheduleCleanup(directory: string) =
-        let cts = new CancellationTokenSource()
-        cancelCleanup directory
-        pendingCleanups[directory] <- cts
+            { Directory = directory
+              Generation = generation })
 
-        task {
-            try
-                do! Task.Delay(cleanupDelay, cts.Token)
+    member _.ScheduleCleanup(output: PreparedOutput) =
+        let scheduled =
+            lock gate (fun () ->
+                match activeGenerations.TryGetValue output.Directory with
+                | true, currentGeneration when currentGeneration = output.Generation ->
+                    cancelCleanupLocked output.Directory
+                    let cts = new CancellationTokenSource()
+                    pendingCleanups[output.Directory] <- (output.Generation, cts)
+                    Some cts
+                | _ -> None)
 
-                if pendingCleanups.TryRemove(KeyValuePair(directory, cts)) && Directory.Exists directory then
-                    Directory.Delete(directory, true)
-                    logger.LogInformation("Removed HLS output {Directory}", directory)
-            with
-            | :? OperationCanceledException -> ()
-            | ex -> logger.LogWarning(ex, "Failed to remove HLS output {Directory}", directory)
-        }
-        |> ignore
+        match scheduled with
+        | None -> ()
+        | Some cts ->
+            task {
+                try
+                    try
+                        do! Task.Delay(cleanupDelay, cts.Token)
+
+                        let deleted =
+                            lock gate (fun () ->
+                                let stillActive =
+                                    match activeGenerations.TryGetValue output.Directory with
+                                    | true, g -> g = output.Generation
+                                    | false, _ -> false
+
+                                let stillPending =
+                                    match pendingCleanups.TryGetValue output.Directory with
+                                    | true, (g, c) when g = output.Generation && obj.ReferenceEquals(c, cts) ->
+                                        pendingCleanups.Remove output.Directory |> ignore
+                                        true
+                                    | _ -> false
+
+                                if stillActive && stillPending then
+                                    activeGenerations.Remove output.Directory |> ignore
+
+                                    if Directory.Exists output.Directory then
+                                        Directory.Delete(output.Directory, true)
+                                        true
+                                    else
+                                        false
+                                else
+                                    false)
+
+                        if deleted then
+                            logger.LogInformation("Removed HLS output {Directory}", output.Directory)
+                    with
+                    | :? OperationCanceledException -> ()
+                    | ex -> logger.LogWarning(ex, "Failed to remove HLS output {Directory}", output.Directory)
+                finally
+                    lock gate (fun () ->
+                        match pendingCleanups.TryGetValue output.Directory with
+                        | true, (_, c) when obj.ReferenceEquals(c, cts) ->
+                            pendingCleanups.Remove output.Directory |> ignore
+                        | _ -> ())
+
+                    cts.Dispose()
+            }
+            |> ignore
