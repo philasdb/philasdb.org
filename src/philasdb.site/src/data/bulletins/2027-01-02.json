@@ -11,7 +11,13 @@
     {
       "description": "Business Meeting",
       "startDate": "2027-01-17",
-      "time": "6pm"
+      "time": "6pm",
+      "location": "Zoom"
+    },
+    {
+      "description": "Youth Sabbath",
+      "startDate": "2027-01-30",
+      "additionalInfo": "If you are below 40 and can help with sabbath school as a teacher or superintendent, please contact Bro Kevin (267-328-8630)"
     }
   ],
   "notes": [
