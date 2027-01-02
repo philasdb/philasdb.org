@@ -1,0 +1,88 @@
+{
+  "version": 2,
+  "date": "2027-01-02",
+  "sabbathSchool": {
+    "topic": "Power to Live Right",
+    "study": "1 Peter 2:11-21",
+    "background": "1 Peter 2:11-25",
+    "devotional": "Psalm 119:65-72"
+  },
+  "announcements": [
+    {
+      "description": "Business Meeting",
+      "startDate": "2027-01-17",
+      "time": "6pm"
+    }
+  ],
+  "notes": [
+    "*Break after sabbath school is 10 minutes*",
+    "*We are having a special collection for Jamaican Hurricane Relief*",
+    "*If you are a guest, please sign the guest book in the front*",
+    "*Please note that you can view the praise and worship and the remaining services on our website at philasdb.org/livestream*",
+    "*We are looking for a pianist for our worship services and would help anyone interested in learning*"
+  ],
+  "worshipService": [
+    {
+      "type": "thoughtOfTheDay",
+      "reference": "Psalm 92:11-12"
+    },
+    {
+      "type": "song",
+      "label": "Opening Song",
+      "song": 214
+    },
+    {
+      "type": "text",
+      "label": "Welcome of New Visitors"
+    },
+    {
+      "type": "text",
+      "label": "Opening Prayer",
+      "content": "*Prayer Requests*",
+      "italic": true,
+      "small": true
+    },
+    {
+      "type": "scripture",
+      "label": "Responsive Reading",
+      "reference": "Psalm 92"
+    },
+    {
+      "type": "tithesAndOffering",
+      "song": 291
+    },
+    {
+      "type": "scripture",
+      "label": "Scripture Reading",
+      "reference": "Genesis 2:1-4"
+    },
+    {
+      "type": "text",
+      "label": "Special Music"
+    },
+    {
+      "type": "message",
+      "message": {
+        "title": "The Sabbath",
+        "speaker": "Pastor Kenroy Cruickshank"
+      }
+    },
+    {
+      "type": "song",
+      "label": "Closing Song",
+      "song": 86
+    },
+    {
+      "type": "text",
+      "label": "Closing Prayer"
+    },
+    {
+      "type": "text",
+      "label": "Announcements"
+    },
+    {
+      "type": "text",
+      "label": "Benediction"
+    }
+  ]
+}
